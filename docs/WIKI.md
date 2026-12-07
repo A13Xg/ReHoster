@@ -126,7 +126,7 @@ All variables read from `.env` (or real environment variables):
 
 | Variable | Type | Default | Notes |
 |---|---|---|---|
-| `NODE_ENV` | string | `development` | Set `production` in production — enables secure cookies, disables stack traces in error pages |
+| `NODE_ENV` | string | `development` | Set `production` in production. Stack traces are only shown to logged-in admins when this is `development`. |
 | `PORT` | integer | `3000` | Panel listening port |
 | `SESSION_SECRET` | string | — | **Required.** Min 32 random characters. Used to sign session cookies with `express-session` |
 | `ADMIN_USERNAME` | string | `Admin` | Username for the initial admin user seeded at `db:init` |
@@ -141,6 +141,9 @@ All variables read from `.env` (or real environment variables):
 | `LOCALE` | string | `en-US` | BCP 47 locale for `Intl.DateTimeFormat` in the UI |
 | `TIMEZONE` | string | `UTC` | IANA timezone for date display |
 | `DOCKER_CMD` | string | — | Override the Docker CLI path (auto-detected otherwise) |
+| `DOCKER_AUTO_REPAIR` | boolean | `false` | Opt-in: run `install-prereqs.sh`/`.ps1` (may use `sudo`) the first time Docker is unreachable |
+| `COOKIE_SECURE` | `auto`/`true`/`false` | `auto` | `auto` sets the `Secure` cookie flag only for HTTPS requests |
+| `TRUST_PROXY` | string/number | unset | Express `trust proxy` value, e.g. `1` when behind one reverse proxy |
 
 ---
 
@@ -528,10 +531,11 @@ http://YOUR_PANEL:3000/api/webhooks/deploy/<appId>/<token>
 ```
 
 - Sending a POST to this URL triggers a full redeploy (`git pull` + rebuild + restart).
-- Token is a random 32-byte hex string stored in `apps.webhook_url`.
-- Token can be regenerated from the app settings page.
-- No authentication header is needed — the token itself serves as the secret.
-- CSRF protection is not applied to webhook routes (they use the token as their secret).
+- GitHub `ping` events return `{"ok": true, "message": "Webhook reachable"}`. Pushes to a branch other than the app's branch are skipped.
+- If a deploy, rebuild or pull is already running for the app, the call returns `skipped: true` with `reason: "deployment_in_progress"`.
+- The token is a random 24-byte (48 hex character) string stored in `apps.webhook_url`. It is compared in constant time.
+- No authentication header is needed: the token itself is the secret. Unknown app ids and bad tokens both return `403`.
+- CSRF protection and sessions are not applied to `/api/webhooks/*`.
 
 ---
 
@@ -544,7 +548,7 @@ ReHoster uses a **Synchronizer Token** pattern:
 3. The `csrfProtect` middleware (applied to all non-GET routes) validates the token from:
    - `req.body._csrf` (HTML forms — hidden `<input type="hidden" name="_csrf">`)
    - `req.headers['x-csrf-token']` (JavaScript fetch calls)
-4. Webhook routes and the logs JSON endpoint are exempt.
+4. Only `POST /login` and `/api/webhooks/*` are exempt. Tokens are compared in constant time.
 
 Forms always include:
 ```html
@@ -567,9 +571,9 @@ where `getCsrfToken()` reads the `<meta name="csrf-token">` element set in `head
 - Successful login sets `req.session.userId` and `req.session.username`.
 - `requireAuth` middleware redirects unauthenticated requests to `/login`.
 - Sessions stored in memory (express-session default). For production with multiple workers, use a Redis or SQLite session store.
-- Session cookie is `HttpOnly` and `SameSite: lax`. In `NODE_ENV=production` with HTTPS, enable `secure: true` in the session config.
+- Session cookie is `HttpOnly` and `SameSite: lax`. With `COOKIE_SECURE=auto` (the default), the `Secure` flag is set automatically for HTTPS requests. Behind a TLS-terminating proxy, also set `TRUST_PROXY`.
 - Rate limiting: **20 requests per 15 minutes** per IP on `POST /login`.
-- `force_password_change` flag in `admin_users`: if set, the user is redirected to change their password before accessing any admin page.
+- `force_password_change` flag in `admin_users`: if set, every authenticated request except `/admin/change-password` is redirected there (JSON requests get `403`).
 
 ---
 
@@ -690,7 +694,7 @@ server {
 }
 ```
 
-Set `trust proxy` in Express by adding `app.set('trust proxy', 1)` to `src/app.js` when running behind a proxy.
+Set `TRUST_PROXY=1` in `.env` when running behind a proxy, so the panel sees the original protocol and client IP (and marks the session cookie `Secure` over HTTPS).
 
 ---
 
