@@ -1,3 +1,4 @@
+/* exported bulkAction, confirmDelete */
 /* ── ReHoster admin.js ── */
 
 // ── Status polling ──
