@@ -56,6 +56,8 @@ const config = {
   baseHost: requireEnv('BASE_HOST', 'http://localhost'),
   defaultContainerPort: parseInt(requireEnv('DEFAULT_CONTAINER_PORT', '3000'), 10),
   dockerRestartPolicy: requireEnv('DOCKER_RESTART_POLICY', 'unless-stopped'),
+  // Opt-in: let the panel run install-prereqs.sh/.ps1 when Docker is unreachable.
+  dockerAutoRepair: ['true', '1', 'yes'].includes(String(process.env.DOCKER_AUTO_REPAIR || '').trim().toLowerCase()),
   panelVersion: (() => { try { return require('../../package.json').version || '1.0.0'; } catch { return '1.0.0'; } })(),
 };
 

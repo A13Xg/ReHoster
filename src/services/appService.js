@@ -458,7 +458,9 @@ async function ensureDockerAvailable() {
     lastDetails = details;
 
     const recoverable = ['cli_not_found', 'daemon_unreachable', 'permission_denied'].includes(details.status);
-    if (recoverable && !dockerAutoRepairAttempted) {
+    // Running the prerequisite installer (sudo + package installs) from inside a
+    // web request is opt-in only: set DOCKER_AUTO_REPAIR=true to enable it.
+    if (recoverable && config.dockerAutoRepair && !dockerAutoRepairAttempted) {
       dockerAutoRepairAttempted = true;
       try {
         await dockerService.attemptDockerAutoRepair();
@@ -930,6 +932,7 @@ module.exports = {
   rebuildApp,
   pullAndRedeploy,
   isOperationInProgress,
+  withAppLock,
   checkForRepoUpdates,
   deleteApp,
   getAppLogs,
