@@ -1,4 +1,4 @@
-FROM node:20
+FROM node:24
 
 # The panel drives the host's Docker daemon through the mounted socket, so it
 # needs the Docker CLI (plus the buildx plugin used by `docker build`).
