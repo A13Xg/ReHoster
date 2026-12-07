@@ -9,7 +9,18 @@ const logService = require('../services/logService');
 const config = require('../config/env');
 const { safeJoin } = require('../utils/paths');
 
+const rateLimit = require('express-rate-limit');
+
 const router = express.Router();
+
+// Large-body file writes (editor save up to 50 MB, uploads up to 100 MB) get a
+// tighter limiter on top of the global /admin limiter in app.js.
+const fileWriteLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 const MAX_EDIT_FILE_BYTES = 50 * 1024 * 1024;
 const TEXT_EXTENSIONS = new Set([
@@ -323,7 +334,7 @@ router.get('/admin/apps/:id/files/view', (req, res, next) => {
 // Save file content
 // Body limit sized for MAX_EDIT_FILE_BYTES plus JSON escaping overhead. The
 // global JSON parser (100 KB) is skipped for this route in app.js.
-router.post('/admin/apps/:id/files/save', express.json({ limit: '60mb' }), (req, res, next) => {
+router.post('/admin/apps/:id/files/save', fileWriteLimiter, express.json({ limit: '60mb' }), (req, res, next) => {
   try {
     const app = appService.getApp(Number(req.params.id));
     if (!app || !app.local_path) return res.status(404).json({ error: 'Not found' });
@@ -496,6 +507,7 @@ router.post('/admin/apps/:id/files/paste', express.json(), (req, res, next) => {
 //   X-File-Path: <relative directory path> (destination folder, optional)
 router.post(
   '/admin/apps/:id/files/upload',
+  fileWriteLimiter,
   express.raw({ type: 'application/octet-stream', limit: '100mb' }),
   (req, res, next) => {
     try {
