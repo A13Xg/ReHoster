@@ -6,7 +6,8 @@ const crypto = require('crypto');
 const dotenv = require('dotenv');
 const db = require('../config/db');
 const config = require('../config/env');
-const { sanitizeAppName, validateAppInput, isValidRepoUrl } = require('../utils/validation');
+const { sanitizeAppName, validateAppInput, isValidRepoUrl, isValidBranchName, SERVICE_TYPES } = require('../utils/validation');
+const { safeEqual } = require('../utils/security');
 const { getAppDir, ensureDir } = require('../utils/paths');
 const { runCommand } = require('../utils/shell');
 const portService = require('./portService');
@@ -14,6 +15,30 @@ const gitService = require('./gitService');
 const dockerService = require('./dockerService');
 const logService = require('./logService');
 const frameworkDetectService = require('./frameworkDetectService');
+
+// Per-app lock so deploy / rebuild / pull+redeploy never run concurrently for
+// the same app (one would delete the clone while the other is building).
+const activeOperations = new Set();
+
+function isOperationInProgress(id) {
+  return activeOperations.has(Number(id));
+}
+
+async function withAppLock(id, fn) {
+  const key = Number(id);
+  if (activeOperations.has(key)) {
+    const error = new Error(`Another deploy/rebuild operation is already running for app ${id}`);
+    error.status = 409;
+    error.code = 'operation_in_progress';
+    throw error;
+  }
+  activeOperations.add(key);
+  try {
+    return await fn();
+  } finally {
+    activeOperations.delete(key);
+  }
+}
 
 const DOCKER_UNAVAILABLE_MESSAGE = 'Docker is not available in the ReHoster server environment. Ensure the Docker CLI is installed and the Docker daemon is running.';
 let dockerAutoRepairAttempted = false;
@@ -119,7 +144,7 @@ function ensureAppWebhookUrl(app) {
 
 function validateWebhookToken(app, token) {
   const expected = extractWebhookToken(app && app.webhook_url);
-  return !!expected && expected === String(token || '');
+  return !!expected && safeEqual(expected, String(token || ''));
 }
 
 function parseEnvVarsInput(rawEnvText) {
@@ -283,7 +308,7 @@ function updateAppDetails(id, payload) {
   }
 
   const branch = String(payload.branch || 'main').trim();
-  if (!branch || branch.length > 100 || /[^a-zA-Z0-9\-_./]/.test(branch)) {
+  if (!isValidBranchName(branch)) {
     throw new Error('Branch name is invalid');
   }
 
@@ -308,7 +333,7 @@ function updateAppDetails(id, payload) {
   }
 
   const serviceType = String(payload.service_type || 'auto').trim();
-  if (!['auto', 'node', 'static', 'python'].includes(serviceType)) {
+  if (!SERVICE_TYPES.includes(serviceType)) {
     throw new Error('Service type must be auto, node, static, or python');
   }
 
@@ -533,8 +558,14 @@ async function createApp(data) {
 
   const description = data.description ? String(data.description).trim().slice(0, 500) : null;
   const groupId = data.group_id ? parseInt(data.group_id, 10) || null : null;
+  if (groupId !== null && !db.prepare('SELECT id FROM groups WHERE id = ?').get(groupId)) {
+    throw new Error('Selected group does not exist');
+  }
   const publicHostname = data.public_hostname ? String(data.public_hostname).trim().slice(0, 500) : null;
   const serviceType = data.service_type ? String(data.service_type).trim() : 'auto';
+  if (!SERVICE_TYPES.includes(serviceType)) {
+    throw new Error(`Service type must be one of: ${SERVICE_TYPES.join(', ')}`);
+  }
   const tags = data.tags ? String(data.tags).trim().slice(0, 500) : null;
   const cpuLimit = data.cpu_limit ? String(data.cpu_limit).trim() : null;
   const memoryLimit = data.memory_limit ? String(data.memory_limit).trim() : null;
@@ -566,7 +597,11 @@ async function createApp(data) {
   return getApp(result.lastInsertRowid);
 }
 
-async function deployApp(appId) {
+function deployApp(appId) {
+  return withAppLock(appId, () => runDeploy(appId));
+}
+
+async function runDeploy(appId) {
   const app = getApp(appId);
   if (!app) throw new Error(`App ${appId} not found`);
 
@@ -737,7 +772,11 @@ async function restartApp(id) {
   );
 }
 
-async function rebuildApp(id) {
+function rebuildApp(id) {
+  return withAppLock(id, () => runRebuild(id));
+}
+
+async function runRebuild(id) {
   const app = getApp(id);
   if (!app) throw new Error(`App ${id} not found`);
   try {
@@ -746,7 +785,7 @@ async function rebuildApp(id) {
     await dockerService.stopContainer(app.container_name).catch(() => {});
     await dockerService.removeContainer(app.container_name).catch(() => {});
     await dockerService.removeImage(app.image_name).catch(() => {});
-    await deployApp(id);
+    await runDeploy(id);
   } catch (err) {
     updateStatus(id, 'failed');
     logService.addLog(id, 'error', err.message);
@@ -754,7 +793,11 @@ async function rebuildApp(id) {
   }
 }
 
-async function pullAndRedeploy(id) {
+function pullAndRedeploy(id) {
+  return withAppLock(id, () => runPullAndRedeploy(id));
+}
+
+async function runPullAndRedeploy(id) {
   const app = getApp(id);
   if (!app) throw new Error(`App ${id} not found`);
   try {
@@ -767,7 +810,7 @@ async function pullAndRedeploy(id) {
     await dockerService.stopContainer(app.container_name).catch(() => {});
     await dockerService.removeContainer(app.container_name).catch(() => {});
     await dockerService.removeImage(app.image_name).catch(() => {});
-    await deployApp(id);
+    await runDeploy(id);
   } catch (err) {
     updateStatus(id, 'failed');
     logService.addLog(id, 'error', err.message);
@@ -792,7 +835,7 @@ async function checkForRepoUpdates() {
           continue;
         }
 
-        if (['creating', 'cloning', 'building', 'staging', 'restarting'].includes(app.status)) {
+        if (isOperationInProgress(app.id) || ['creating', 'cloning', 'building', 'staging', 'restarting'].includes(app.status)) {
           results.push({ appId: app.id, status: 'skipped', reason: 'deployment_in_progress' });
           continue;
         }
@@ -818,7 +861,11 @@ async function checkForRepoUpdates() {
   }
 }
 
-async function deleteApp(id) {
+function deleteApp(id) {
+  return withAppLock(id, () => runDelete(id));
+}
+
+async function runDelete(id) {
   const app = getApp(id);
   if (!app) throw new Error(`App ${id} not found`);
 
@@ -882,6 +929,7 @@ module.exports = {
   restartApp,
   rebuildApp,
   pullAndRedeploy,
+  isOperationInProgress,
   checkForRepoUpdates,
   deleteApp,
   getAppLogs,

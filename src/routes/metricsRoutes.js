@@ -3,6 +3,7 @@
 const express = require('express');
 const requireAuth = require('../middleware/requireAuth');
 const metricsService = require('../services/metricsService');
+const { jsonForScript } = require('../utils/security');
 
 const router = express.Router();
 
@@ -15,17 +16,15 @@ router.get('/admin/metrics', requireAuth, async (req, res, next) => {
       title: 'System Metrics',
       systemMetrics: summary.systemMetrics,
       appMetrics: summary.appMetrics,
-      chartsData: {
-        lastDay: JSON.stringify(lastDay),
-        lastHour: JSON.stringify(lastHour),
-      },
+      chartsData: { lastDay, lastHour },
+      jsonForScript,
     });
   } catch (err) {
     next(err);
   }
 });
 
-router.get('/metrics.json', async (req, res, next) => {
+router.get('/metrics.json', requireAuth, async (req, res, next) => {
   try {
     const range = parseInt(req.query.range || '3600', 10);
     const summary = metricsService.getMetricsSummary();

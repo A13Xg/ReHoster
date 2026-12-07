@@ -3,7 +3,15 @@
 const fs = require('fs');
 const path = require('path');
 const { simpleGit } = require('simple-git');
-const { isValidRepoUrl } = require('../utils/validation');
+const { isValidRepoUrl, isValidBranchName } = require('../utils/validation');
+
+// Defence in depth: branch names are passed as positional git arguments, so
+// never let one that could be parsed as an option reach git.
+function assertSafeBranch(branch) {
+  if (branch && !isValidBranchName(branch)) {
+    throw new Error(`Invalid branch name: ${branch}`);
+  }
+}
 
 // How long to wait between retry attempts (in milliseconds).
 const RETRY_DELAY_MS = 3000;
@@ -82,6 +90,7 @@ async function cloneRepo(repoUrl, branch, targetPath, options = {}) {
   if (!isValidRepoUrl(repoUrl)) {
     throw new Error(`Invalid repository URL: ${repoUrl}`);
   }
+  assertSafeBranch(branch);
   const git = simpleGit();
   if (options && typeof options.onProgress === 'function') {
     git.progress((progress) => options.onProgress(progress));
@@ -105,6 +114,7 @@ async function cloneRepo(repoUrl, branch, targetPath, options = {}) {
  * @returns {Promise<void>}
  */
 async function fetchLatest(targetPath, branch) {
+  assertSafeBranch(branch);
   const git = simpleGit(targetPath);
 
   // Unshallow first so that we can access remote tracking refs.
@@ -191,6 +201,7 @@ async function hasRemoteChanges(targetPath, branch) {
  * await pullLatest('/managed-apps/my-app', 'main');
  */
 async function pullLatest(targetPath, branch, options = {}) {
+  assertSafeBranch(branch);
   const git = simpleGit(targetPath);
 
   if (options && typeof options.onProgress === 'function') {
@@ -294,17 +305,6 @@ async function getRevision(targetPath, ref = 'HEAD') {
 }
 
 /**
- * Check out a named branch in the working tree.
- *
- * @param {string} targetPath - Absolute path to the repository.
- * @param {string} branch     - Branch name to check out.
- */
-async function checkoutBranch(targetPath, branch) {
-  const git = simpleGit(targetPath);
-  await git.checkout(branch);
-}
-
-/**
  * Return the currently checked-out branch name, or null if in detached HEAD.
  *
  * @param {string} targetPath
@@ -315,30 +315,6 @@ async function getCurrentBranch(targetPath) {
     const git = simpleGit(targetPath);
     const summary = await git.branch();
     return summary.current || null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Return the short summary of the latest commit on HEAD.
- * Useful for logging and the upgrade page.
- *
- * @param {string} targetPath
- * @returns {Promise<{ hash: string, date: string, message: string, author: string } | null>}
- */
-async function getLatestCommitInfo(targetPath) {
-  try {
-    const git = simpleGit(targetPath);
-    const log = await git.log(['-1', '--format=%H%n%ci%n%s%n%an']);
-    if (!log.latest) return null;
-    // log.latest has .hash, .date, .message, .author_name populated by simple-git.
-    return {
-      hash: log.latest.hash,
-      date: log.latest.date,
-      message: log.latest.message,
-      author: log.latest.author_name,
-    };
   } catch {
     return null;
   }
@@ -375,9 +351,7 @@ module.exports = {
   fetchLatest,
   getRevision,
   hasRemoteChanges,
-  checkoutBranch,
   getCurrentBranch,
-  getLatestCommitInfo,
   isShallowRepo,
   isTransientGitError,
 };

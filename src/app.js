@@ -19,15 +19,25 @@ const apiRoutes = require('./routes/apiRoutes');
 const errorHandler = require('./middleware/errorHandler');
 const settingsMiddleware = require('./middleware/settingsMiddleware');
 const { analyticsMiddleware } = require('./middleware/analyticsMiddleware');
+const { safeEqual } = require('./utils/security');
 
 const app = express();
+
+if (config.trustProxy) {
+  app.set('trust proxy', config.trustProxy);
+}
 
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/media', express.static(path.join(__dirname, '..', 'media')));
 app.use(express.urlencoded({ extended: true }));
-app.use(express.json());
+
+// The file editor's save route parses its own (much larger) JSON body, so skip
+// the global parser (100 KB default limit) for it.
+const FILE_SAVE_PATH = /^\/admin\/apps\/\d+\/files\/save$/;
+const globalJsonParser = express.json();
+app.use((req, res, next) => (FILE_SAVE_PATH.test(req.path) ? next() : globalJsonParser(req, res, next)));
 
 app.get('/favicon.ico', (req, res) => {
   res.setHeader('Content-Type', 'image/svg+xml');
@@ -38,7 +48,8 @@ app.get('/favicon.ico', (req, res) => {
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-  res.setHeader('X-XSS-Protection', '1; mode=block');
+  // Legacy XSS auditors are deprecated and can introduce vulnerabilities; disable explicitly.
+  res.setHeader('X-XSS-Protection', '0');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   next();
 });
@@ -50,7 +61,9 @@ app.use(session({
   name: 'rehoster.sid',
   cookie: {
     httpOnly: true,
-    secure: config.nodeEnv === 'production',
+    // 'auto' sets Secure only for HTTPS requests, so plain-HTTP installs
+    // (e.g. docker-compose on :3000) can still log in. See COOKIE_SECURE.
+    secure: config.cookieSecure,
     maxAge: 24 * 60 * 60 * 1000,
     sameSite: 'lax',
   },
@@ -75,7 +88,9 @@ app.use('/admin', adminPostLimiter);
 app.use('/admin', adminReadLimiter);
 
 // CSRF
-const CSRF_SKIP_PATHS = new Set(['/login', '/status', '/status.json', '/metrics.json', '/analytics.json', '/api/system-logs']);
+const CSRF_SKIP_PATHS = new Set(['/login']);
+// Webhooks are called by external services and authenticate with a per-app token.
+const CSRF_SKIP_PREFIXES = ['/api/webhooks/'];
 
 function generateCsrfToken(req) {
   if (!req.session.csrfToken) {
@@ -85,6 +100,9 @@ function generateCsrfToken(req) {
 }
 
 function csrfMiddleware(req, res, next) {
+  // Machine-to-machine endpoints get no session token (avoids creating a
+  // server-side session for every webhook call).
+  if (CSRF_SKIP_PREFIXES.some((prefix) => req.path.startsWith(prefix))) return next();
   res.locals.csrfToken = generateCsrfToken(req);
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
     if (!CSRF_SKIP_PATHS.has(req.path)) {
@@ -92,7 +110,7 @@ function csrfMiddleware(req, res, next) {
       // parsers (e.g. application/octet-stream for binary uploads). Guard before
       // property access so those requests fall through to the header-based check.
       const token = (req.body && req.body._csrf) || req.headers['x-csrf-token'] || req.headers['csrf-token'];
-      if (!token || token !== req.session.csrfToken) {
+      if (!token || !safeEqual(String(token), req.session.csrfToken)) {
         const err = new Error('Invalid CSRF token');
         err.status = 403;
         return next(err);
@@ -121,6 +139,8 @@ app.get('/', (req, res) => {
   res.redirect('/login');
 });
 
+// apiRoutes holds the public webhook endpoint; its other routes use requireAuth individually.
+app.use('/', apiRoutes);
 app.use('/', authRoutes);
 app.use('/', adminRoutes);
 app.use('/', appRoutes);
@@ -130,7 +150,6 @@ app.use('/', groupRoutes);
 app.use('/', metricsRoutes);
 app.use('/', analyticsRoutes);
 app.use('/', upgradeRoutes);
-app.use('/', apiRoutes);
 
 app.use((req, res) => {
   res.status(404).render('error', { title: 'Not Found', status: 404, message: `Cannot ${req.method} ${req.path}`, stack: null });

@@ -90,7 +90,8 @@ async function checkGitUpdates() {
   }
 }
 
-router.use(requireAuth);
+// Scope the auth gate to /admin so it does not swallow routes from routers mounted later.
+router.use('/admin', requireAuth);
 
 // GET /admin/upgrade — show the current version and cached update status.
 router.get('/admin/upgrade', async (req, res) => {

@@ -69,12 +69,7 @@ function initTheme() {
     const isLight = document.documentElement.classList.toggle('light-theme');
     localStorage.setItem('theme', isLight ? 'light' : 'dark');
     btn.textContent = isLight ? '🌙' : '☀️';
-
-    fetch('/admin/settings/set', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-      body: JSON.stringify({ theme: isLight ? 'light' : 'dark' })
-    }).catch(() => {});
+    // The server-side default theme is set on the Settings page.
   });
 
   const isLight = document.documentElement.classList.contains('light-theme');

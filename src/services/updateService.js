@@ -56,8 +56,19 @@ class UpdateService {
         timeout: 5000,
       };
 
-      https
+      const req = https
         .request(options, (res) => {
+          if (res.statusCode === 404) {
+            // Repository has no published releases yet.
+            res.resume();
+            resolve('');
+            return;
+          }
+          if (res.statusCode !== 200) {
+            res.resume();
+            reject(new Error(`GitHub API responded with HTTP ${res.statusCode}`));
+            return;
+          }
           let data = '';
           res.on('data', (chunk) => {
             data += chunk;
@@ -78,9 +89,10 @@ class UpdateService {
           reject(new Error(`Failed to fetch latest release: ${err.message}`));
         })
         .on('timeout', () => {
-          reject(new Error('GitHub API request timed out'));
-        })
-        .end();
+          // Destroy the socket so a hung connection is not left open.
+          req.destroy(new Error('GitHub API request timed out'));
+        });
+      req.end();
     });
   }
 

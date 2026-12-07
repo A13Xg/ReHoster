@@ -37,19 +37,23 @@ async function main() {
     logger.warn({ err }, 'Docker availability check threw an error');
   }
 
-  // Prune old logs on startup
-  try {
-    const settingsService = require('./services/settingsService');
-    const { analyticsMiddleware, pruneOldTraffic } = require('./middleware/analyticsMiddleware');
-    const systemLogService = require('./services/systemLogService');
+  // Prune old logs on startup and then once a day.
+  const pruneLogs = () => {
+    try {
+      const settingsService = require('./services/settingsService');
+      const { pruneOldTraffic } = require('./middleware/analyticsMiddleware');
+      const systemLogService = require('./services/systemLogService');
 
-    const retentionDays = parseInt(settingsService.getSetting('log_retention_days', '30'), 10) || 30;
-    const analyticsRetention = parseInt(settingsService.getSetting('analytics_retention_days', '7'), 10) || 7;
-    systemLogService.pruneOldLogs(retentionDays);
-    pruneOldTraffic(analyticsRetention);
-  } catch (err) {
-    logger.warn({ err }, 'Failed to prune old logs on startup');
-  }
+      const retentionDays = parseInt(settingsService.getSetting('log_retention_days', '30'), 10) || 30;
+      const analyticsRetention = parseInt(settingsService.getSetting('analytics_retention_days', '7'), 10) || 7;
+      systemLogService.pruneOldLogs(retentionDays);
+      pruneOldTraffic(analyticsRetention);
+    } catch (err) {
+      logger.warn({ err }, 'Failed to prune old logs');
+    }
+  };
+  pruneLogs();
+  setInterval(pruneLogs, 24 * 60 * 60 * 1000).unref();
 
   // Periodic metrics collection every 30 seconds
   const metricsService = require('./services/metricsService');

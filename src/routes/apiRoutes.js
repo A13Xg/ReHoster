@@ -11,9 +11,9 @@ router.post('/api/webhooks/deploy/:id/:token', express.json({ type: '*/*' }), as
   try {
     const id = Number(req.params.id);
     const token = String(req.params.token || '');
-    const app = appService.getApp(id);
-    if (!app) return res.status(404).json({ error: 'Not found' });
-    if (!appService.validateWebhookToken(app, token)) {
+    const app = Number.isInteger(id) && id > 0 ? appService.getApp(id) : null;
+    // Same response for unknown app and bad token, so ids cannot be enumerated.
+    if (!app || !appService.validateWebhookToken(app, token)) {
       return res.status(403).json({ error: 'Invalid webhook token' });
     }
 
@@ -26,6 +26,10 @@ router.post('/api/webhooks/deploy/:id/:token', express.json({ type: '*/*' }), as
     const branchFromPayload = ref && ref.startsWith('refs/heads/') ? ref.replace('refs/heads/', '') : null;
     if (branchFromPayload && app.branch && branchFromPayload !== app.branch) {
       return res.json({ ok: true, skipped: true, reason: `branch_mismatch:${branchFromPayload}` });
+    }
+
+    if (appService.isOperationInProgress(id)) {
+      return res.json({ ok: true, skipped: true, reason: 'deployment_in_progress' });
     }
 
     appService.pullAndRedeploy(id).catch((err) => {

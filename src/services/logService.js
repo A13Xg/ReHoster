@@ -24,8 +24,4 @@ function getAppLogsSince(appId, sinceId = 0, limit = 200) {
     .all(appId, sinceId, limit);
 }
 
-function clearAppLogs(appId) {
-  db.prepare('DELETE FROM app_logs WHERE app_id = ?').run(appId);
-}
-
-module.exports = { addLog, getAppLogs, getAppLogsSince, clearAppLogs };
+module.exports = { addLog, getAppLogs, getAppLogsSince };

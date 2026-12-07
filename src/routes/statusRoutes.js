@@ -3,6 +3,7 @@
 const express = require('express');
 const db = require('../config/db');
 const config = require('../config/env');
+const requireAuth = require('../middleware/requireAuth');
 
 const router = express.Router();
 
@@ -23,7 +24,7 @@ function getStatusData() {
   };
 }
 
-router.get('/status', (req, res, next) => {
+router.get('/status', requireAuth, (req, res, next) => {
   try {
     const data = getStatusData();
     res.render('status', { title: 'System Status', ...data });
@@ -32,7 +33,7 @@ router.get('/status', (req, res, next) => {
   }
 });
 
-router.get('/status.json', (req, res, next) => {
+router.get('/status.json', requireAuth, (req, res, next) => {
   try {
     res.json(getStatusData());
   } catch (err) {

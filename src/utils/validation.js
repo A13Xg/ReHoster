@@ -16,6 +16,19 @@ function isValidRepoUrl(url) {
   return false;
 }
 
+const SERVICE_TYPES = ['auto', 'node', 'static', 'python'];
+
+// Conservative branch-name check. Besides the character whitelist, reject names
+// that git could parse as an option (leading "-") or that git itself forbids.
+function isValidBranchName(branch) {
+  const b = String(branch || '').trim();
+  if (!b || b.length > 100) return false;
+  if (/[^a-zA-Z0-9\-_./]/.test(b)) return false;
+  if (b.startsWith('-') || b.startsWith('/') || b.endsWith('/') || b.endsWith('.')) return false;
+  if (b.includes('..') || b.includes('//') || b.endsWith('.lock')) return false;
+  return true;
+}
+
 function sanitizeAppName(name) {
   const s = String(name).toLowerCase();
   const MAX = 50;
@@ -57,9 +70,7 @@ function validateAppInput(body) {
 
   if (body.branch && String(body.branch).trim().length > 100) {
     errors.push('Branch name is too long');
-  }
-
-  if (body.branch && /[^a-zA-Z0-9\-_./]/.test(String(body.branch).trim())) {
+  } else if (body.branch && String(body.branch).trim() && !isValidBranchName(body.branch)) {
     errors.push('Branch name contains invalid characters');
   }
 
@@ -87,4 +98,11 @@ function isValidPort(port, start, end) {
   return Number.isInteger(p) && p >= start && p <= end;
 }
 
-module.exports = { sanitizeAppName, isValidRepoUrl, validateAppInput, isValidPort };
+module.exports = {
+  SERVICE_TYPES,
+  sanitizeAppName,
+  isValidRepoUrl,
+  isValidBranchName,
+  validateAppInput,
+  isValidPort,
+};

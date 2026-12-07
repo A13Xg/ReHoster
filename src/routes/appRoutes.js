@@ -51,7 +51,8 @@ function sanitizeNewName(name) {
   return trimmed;
 }
 
-router.use(requireAuth);
+// Scope the auth gate to /admin so it does not swallow routes from routers mounted later.
+router.use('/admin', requireAuth);
 
 router.get('/admin/apps/new', (req, res) => {
   const groups = appService.getAllGroups();
@@ -320,11 +321,13 @@ router.get('/admin/apps/:id/files/view', (req, res, next) => {
 });
 
 // Save file content
-router.post('/admin/apps/:id/files/save', express.json(), (req, res, next) => {
+// Body limit sized for MAX_EDIT_FILE_BYTES plus JSON escaping overhead. The
+// global JSON parser (100 KB) is skipped for this route in app.js.
+router.post('/admin/apps/:id/files/save', express.json({ limit: '60mb' }), (req, res, next) => {
   try {
     const app = appService.getApp(Number(req.params.id));
     if (!app || !app.local_path) return res.status(404).json({ error: 'Not found' });
-    const relPath = normalizeRelPath(req.body.path);
+    const relPath = normalizeRelPath(req.body && req.body.path);
     if (!relPath) return res.status(400).json({ error: 'Path required' });
     let filePath;
     try {
@@ -339,6 +342,9 @@ router.post('/admin/apps/:id/files/save', express.json(), (req, res, next) => {
     if (stat.size > MAX_EDIT_FILE_BYTES) return res.status(413).json({ error: 'File too large to edit (>50MB)' });
     if (!isTextFilePath(filePath)) return res.status(415).json({ error: 'Only text-based files can be edited' });
     const content = String(req.body.content || '');
+    if (Buffer.byteLength(content, 'utf8') > MAX_EDIT_FILE_BYTES) {
+      return res.status(413).json({ error: 'Content too large (>50MB)' });
+    }
     fs.writeFileSync(filePath, content, 'utf8');
     res.json({ ok: true });
   } catch (err) {
