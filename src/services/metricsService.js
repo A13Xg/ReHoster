@@ -37,14 +37,15 @@ function readCpuPercent() {
 
 async function getDiskUsage() {
   try {
-    const result = await runCommand('df', ['-BG', '--output=used,size', '/'], { timeout: 5000 });
+    // POSIX output format (-P, 1K blocks) works with both GNU (Linux) and BSD (macOS) df.
+    const result = await runCommand('df', ['-Pk', '/'], { timeout: 5000 });
     const lines = result.stdout.trim().split('\n');
     if (lines.length < 2) return { diskUsedGb: 0, diskTotalGb: 0 };
-    const parts = lines[1].trim().split(/\s+/);
-    return {
-      diskUsedGb: parseFloat(String(parts[0]).replace(/[^0-9.]/g, '')) || 0,
-      diskTotalGb: parseFloat(String(parts[1]).replace(/[^0-9.]/g, '')) || 0,
-    };
+    const parts = lines[lines.length - 1].trim().split(/\s+/);
+    const totalKb = parseInt(parts[1], 10) || 0;
+    const usedKb = parseInt(parts[2], 10) || 0;
+    const toGb = (kb) => Math.round((kb / 1024 / 1024) * 10) / 10;
+    return { diskUsedGb: toGb(usedKb), diskTotalGb: toGb(totalKb) };
   } catch { return { diskUsedGb: 0, diskTotalGb: 0 }; }
 }
 
