@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Lint & test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - name: Smoke test (start server, hit /login)
+        env:
+          PORT: '3999'
+          SESSION_SECRET: ci-only-session-secret-not-used-anywhere
+          DATABASE_PATH: ${{ runner.temp }}/smoke/db.sqlite
+          MANAGED_APPS_DIR: ${{ runner.temp }}/smoke/apps
+        run: |
+          node src/server.js > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1:3999/login; then echo "server up"; break; fi
+            sleep 1
+          done
+          curl -fsS -o /dev/null http://127.0.0.1:3999/login || { cat "$RUNNER_TEMP/server.log"; exit 1; }
+          kill %1 || true
+
+  audit:
+    name: npm audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=high
+
+  docker:
+    name: Docker image build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image (no push)
+        run: docker build -t rehoster-panel:ci .
+      - name: Check Docker CLI is present in the image
+        run: docker run --rm rehoster-panel:ci docker --version
+      - name: Validate compose file
+        run: |
+          touch .env
+          docker compose config -q
