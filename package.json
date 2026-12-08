@@ -1,6 +1,7 @@
 {
   "name": "hosting-panel",
   "version": "1.0.0",
+  "license": "MIT",
   "description": "Self-hosted Node.js deployment control panel",
   "main": "src/server.js",
   "engines": {
