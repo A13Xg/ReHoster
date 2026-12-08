@@ -229,11 +229,13 @@ All configuration is read from environment variables (`.env` file):
 | `ADMIN_PASSWORD` | `ReHostPassword` | **Change before first use** |
 | `DATABASE_PATH` | `./data/hosting-panel.sqlite` | SQLite file path |
 | `MANAGED_APPS_DIR` | `./managed-apps` | Directory where repos are cloned |
-| `APP_PORT_START` | `4000` | Start of auto-assignable port range |
-| `APP_PORT_END` | `4999` | End of auto-assignable port range |
+| `APP_PORT_START` | `4000` | Start of auto-assignable port range (seeds the Settings page value) |
+| `APP_PORT_END` | `4999` | End of auto-assignable port range (seeds the Settings page value) |
 | `BASE_HOST` | `http://localhost` | Base URL shown in the dashboard |
 | `DEFAULT_CONTAINER_PORT` | `3000` | Default port inside the container |
-| `DOCKER_RESTART_POLICY` | `unless-stopped` | Docker restart policy applied to all containers |
+| `DOCKER_RESTART_POLICY` | `unless-stopped` | Docker restart policy for app containers (seeds the Settings page value) |
+| `HEALTH_CHECK_HOST` | `localhost` | Host the health checker uses to reach apps' published ports. `docker-compose.yml` sets `host.docker.internal` |
+| `APP_NODE_IMAGE` | `node:24-alpine` | Base image for generated Node/static app Dockerfiles. Pin an older tag if an app needs it |
 | `DOCKER_CMD` | auto-detected | Path to the Docker CLI if it is not on `PATH` |
 | `DOCKER_AUTO_REPAIR` | `false` | When `true`, the panel runs `install-prereqs.sh` / `.ps1` (which may use `sudo` and install packages) the first time Docker is unreachable |
 | `COOKIE_SECURE` | `auto` | `auto` marks the session cookie `Secure` only on HTTPS requests; `true` / `false` force it |
@@ -242,6 +244,8 @@ All configuration is read from environment variables (`.env` file):
 | `TIMEZONE` | `UTC` | Panel timezone |
 
 > In production (`NODE_ENV=production`), a missing or placeholder `SESSION_SECRET` is replaced by a random per-process secret and a warning is logged — sessions then reset on every restart, so always set your own.
+>
+> The port range and restart policy can be changed later on the **Settings** page, which takes precedence. The environment values are copied in on first start (and once when upgrading from an older version). Sessions are stored in the SQLite database, so logins survive restarts.
 
 ---
 
@@ -297,7 +301,7 @@ When a repository has no `Dockerfile`, ReHoster generates one automatically.
 
 ### Node.js (default)
 
-A two-stage build on `node:20-alpine`:
+A two-stage build on `node:24-alpine` (`APP_NODE_IMAGE`):
 
 1. **Builder:** copies the repo and installs dependencies with the package manager matching the lockfile (`npm ci`, `yarn install --frozen-lockfile` or `pnpm install --frozen-lockfile`, via corepack). It then runs your build command if the repo has a `build` script.
 2. **Production:** reinstalls production-only dependencies. It also adds a Python venv, so Node apps that shell out to Python work, and runs as the `node` user with `CMD ["sh", "-lc", "<start command>"]`.
@@ -389,11 +393,13 @@ POST <BASE_HOST>:<PORT>/api/webhooks/deploy/<app-id>/<secret-token>
 - A push to the app's branch queues a pull and redeploy. If a deploy is already running for that app, the call is skipped with `reason: "deployment_in_progress"`.
 - Requests with an unknown app or a wrong token get `403 {"error": "Invalid webhook token"}`.
 
-The token is the only credential, so treat the URL as a secret.
+- **Optional signature check:** set the GitHub webhook's **Secret** to the same token that ends the URL. GitHub then sends `X-Hub-Signature-256`, and a request whose signature does not match is rejected with `403 {"error": "Invalid webhook signature"}`.
+
+The token in the URL is the credential, so treat the URL as a secret.
 
 ## How Ports Work
 
-- Port range defaults to `4000–4999` (configurable via `APP_PORT_START` / `APP_PORT_END`).
+- Port range defaults to `4000–4999` (set it on the Settings page; `APP_PORT_START` / `APP_PORT_END` provide the initial values).
 - Each app gets a unique host port from this range, automatically assigned.
 - You can override with a specific port on the deploy form; the panel rejects conflicts.
 - Ports are stored in SQLite and shown in the dashboard.
@@ -424,6 +430,7 @@ Create `.env` first (`cp .env.example .env` and edit it). Docker would otherwise
 | Authentication | Session-based; bcrypt-hashed passwords (cost 12); the seeded admin must change the default password before using the panel |
 | Session signing | `SESSION_SECRET` from environment (placeholders are rejected in production) |
 | Session cookie | `HttpOnly`, `SameSite=Lax`, `Secure` on HTTPS (`COOKIE_SECURE`) |
+| Session storage | SQLite (`sessions` table), so logins survive restarts; expired rows are pruned every 15 minutes |
 | CSRF protection | Synchronizer token in session, validated (constant-time) from `req.body._csrf` or `x-csrf-token` header; webhooks are exempt and use a per-app token |
 | Rate limiting | 20 requests / 15 min on the login endpoint |
 | Path traversal | `safeJoin()` rejects any path outside the app's `local_path`, including via symlinks |
@@ -523,4 +530,4 @@ See [CHANGELOG.md](CHANGELOG.md) for a full history of changes.
 
 ## License
 
-Intended to be MIT-licensed, but no `LICENSE` file has been added to the repository yet. Until one is, all rights are reserved by the author.
+[MIT](LICENSE).

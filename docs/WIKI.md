@@ -133,17 +133,19 @@ All variables read from `.env` (or real environment variables):
 | `ADMIN_PASSWORD` | string | `ReHostPassword` | **Change immediately.** Seeded only if the user does not exist yet |
 | `DATABASE_PATH` | string | `./data/hosting-panel.sqlite` | Absolute or relative path to SQLite file |
 | `MANAGED_APPS_DIR` | string | `./managed-apps` | Root directory under which repos are cloned (`<dir>/<safe-name>/`) |
-| `APP_PORT_START` | integer | `4000` | Inclusive lower bound of the auto-assignable host port range |
-| `APP_PORT_END` | integer | `4999` | Inclusive upper bound of the auto-assignable host port range |
+| `APP_PORT_START` | integer | `4000` | Initial lower bound of the host port range (the Settings page value takes precedence) |
+| `APP_PORT_END` | integer | `4999` | Initial upper bound of the host port range (the Settings page value takes precedence) |
 | `BASE_HOST` | URL | `http://localhost` | Base URL used to construct webhook URLs |
 | `DEFAULT_CONTAINER_PORT` | integer | `3000` | Container-internal port used when none is specified |
-| `DOCKER_RESTART_POLICY` | string | `unless-stopped` | Docker `--restart` value applied to every managed container |
+| `DOCKER_RESTART_POLICY` | string | `unless-stopped` | Initial Docker `--restart` value for app containers (the Settings page value takes precedence) |
 | `LOCALE` | string | `en-US` | BCP 47 locale for `Intl.DateTimeFormat` in the UI |
 | `TIMEZONE` | string | `UTC` | IANA timezone for date display |
 | `DOCKER_CMD` | string | — | Override the Docker CLI path (auto-detected otherwise) |
 | `DOCKER_AUTO_REPAIR` | boolean | `false` | Opt-in: run `install-prereqs.sh`/`.ps1` (may use `sudo`) the first time Docker is unreachable |
 | `COOKIE_SECURE` | `auto`/`true`/`false` | `auto` | `auto` sets the `Secure` cookie flag only for HTTPS requests |
 | `TRUST_PROXY` | string/number | unset | Express `trust proxy` value, e.g. `1` when behind one reverse proxy |
+| `HEALTH_CHECK_HOST` | string | `localhost` | Host used to probe apps' published ports; `host.docker.internal` when the panel runs in Docker |
+| `APP_NODE_IMAGE` | string | `node:24-alpine` | Base image for generated Node/static app Dockerfiles |
 
 ---
 
@@ -375,7 +377,7 @@ The most complex function. Full sequence:
 
 `portService.js` manages host-side port assignments.
 
-- Range: `APP_PORT_START` to `APP_PORT_END` (default 4000–4999).
+- Range: set on the Settings page; seeded from `APP_PORT_START` to `APP_PORT_END` (default 4000–4999).
 - On deploy, `assignPort(requestedPort)`:
   - If `requestedPort` is provided and not in use, assign it.
   - Otherwise, scan the range and return the first free port.

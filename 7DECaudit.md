@@ -135,7 +135,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Code inspection.
 - Recommended action: Use a SQLite-backed store.
 - Plan: Recommend only (new dependency; behaviour change to verify by hand).
-- **Status:** Deferred: needs a new dependency and manual verification.
+- **Status:** Fixed in follow-up PR: SQLite-backed session store (`src/config/sessionStore.js`), no new dependency.
 
 **SEC-10: Webhook has no signature verification**
 - Severity: Info
@@ -144,7 +144,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Code inspection.
 - Recommended action: Optionally verify the HMAC with a per-app secret.
 - Plan: Recommend only (product decision).
-- **Status:** Deferred: product decision.
+- **Status:** Fixed in follow-up PR: optional `X-Hub-Signature-256` check, keyed with the URL token.
 
 **SEC-11: Panel container runs as root with the Docker socket mounted**
 - Severity: Info
@@ -231,7 +231,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Grep.
 - Recommended action: Decide the precedence between env and the DB setting, then wire them up or remove the fields.
 - Plan: Recommend only (product decision: changing precedence could alter existing installs).
-- **Status:** Deferred: precedence between env and DB settings needs an owner decision.
+- **Status:** Fixed in follow-up PR: the Settings page wins and is validated; env values seed it and are copied in once on upgrade.
 
 **BUG-08: Retention pruning runs only at startup**
 - Severity: Low
@@ -398,7 +398,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: `ls`.
 - Recommended action: The owner should add a LICENSE file with the copyright holder.
 - Plan: Recommend only (legal decision).
-- **Status:** Deferred: legal decision.
+- **Status:** Fixed in follow-up PR: MIT `LICENSE` added (owner decision delegated to the follow-up).
 
 **DOC-03: No screenshots**
 - Severity: Low
@@ -458,7 +458,7 @@ No significant issues found. The login and forms use `<label for>`, images have 
 - Evidence: Code inspection.
 - Recommended action: Make the probe host configurable (e.g. `host.docker.internal`).
 - Plan: Recommend only.
-- **Status:** Deferred.
+- **Status:** Fixed in follow-up PR: `HEALTH_CHECK_HOST`; compose sets `host.docker.internal` with a `host-gateway` mapping.
 
 **INFO-02: Generated app Dockerfiles use `node:20-alpine` (EOL)**
 - Severity: Info
@@ -467,7 +467,7 @@ No significant issues found. The login and forms use `<label for>`, images have 
 - Evidence: Code inspection.
 - Recommended action: Move to a supported Node LTS.
 - Plan: Recommend only (behaviour change for deployed apps).
-- **Status:** Deferred.
+- **Status:** Fixed in follow-up PR: default `node:24-alpine`, overridable with `APP_NODE_IMAGE`.
 
 ## 5. Action plan (this PR)
 
@@ -497,9 +497,11 @@ No significant issues found. The login and forms use `<label for>`, images have 
 
 **Tally:** 42 findings in total. 30 fixed, 3 partially fixed (BUG-09, DEP-03, QUAL-03), 8 deferred (recommend only or by design), 1 needing no action.
 
-**Needs a human:**
-- Add a `LICENSE` file (DOC-02).
-- Decide the env vs DB precedence for the port range and restart policy (BUG-07).
-- Add a persistent session store (SEC-09).
-- Optional: webhook HMAC (SEC-10), CSP (QUAL-03), express 5 migration (DEP-03), generated-Dockerfile Node version (INFO-02), health-check host for the containerised panel (INFO-01).
-- Behaviour change to note: Docker auto-repair is now opt-in (SEC-13).
+**Follow-up PR (audit/7DEC follow-ups):** DOC-02, BUG-07, SEC-09, SEC-10, INFO-01 and INFO-02 are now fixed. The tally becomes 36 fixed, 3 partially fixed, 2 deferred, 1 needing no action.
+
+**Still open (deliberately):**
+- Login-form CSRF (deferred, Info): a token on `/login` would create a stored session for every anonymous visitor, for little gain on a single-admin panel.
+- Docker socket mount (deferred, by design): documented; use a socket proxy in hardened setups.
+- CSP (QUAL-03): needs the inline scripts in the views moved to static files first.
+- express 5 and the other major bumps (DEP-03): each needs its own migration and check.
+- Behaviour changes to note: Docker auto-repair is opt-in (SEC-13); generated app images move to Node 24 on their next rebuild (INFO-02).
