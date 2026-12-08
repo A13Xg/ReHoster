@@ -15,9 +15,10 @@ const DEFAULT_SETTINGS = {
   timezone: config.timezone || 'UTC',
   auto_update_check: '1',
   auto_update_interval: '24',
-  port_range_start: '4000',
-  port_range_end: '4999',
-  docker_restart_policy: 'unless-stopped',
+  // Seeded from APP_PORT_START / APP_PORT_END / DOCKER_RESTART_POLICY.
+  port_range_start: String(config.appPortStart),
+  port_range_end: String(config.appPortEnd),
+  docker_restart_policy: config.dockerRestartPolicy,
   analytics_retention_days: '7',
   log_retention_days: '30',
 };
@@ -86,6 +87,20 @@ async function init() {
     insertSetting.run(key, value);
   }
   console.log('Default settings seeded');
+
+  // One-time migration: before this version the Settings page values for the port
+  // range and restart policy were saved but ignored, and the environment values
+  // applied. Copy the environment values in once so upgrades keep behaving the same;
+  // from then on the Settings page is the source of truth.
+  const synced = db.prepare('SELECT value FROM settings WHERE key = ?').get('runtime_settings_migrated');
+  if (!synced) {
+    const upsert = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+    upsert.run('port_range_start', String(config.appPortStart));
+    upsert.run('port_range_end', String(config.appPortEnd));
+    upsert.run('docker_restart_policy', config.dockerRestartPolicy);
+    upsert.run('runtime_settings_migrated', '1');
+    console.log('Port range and restart policy copied from environment into settings');
+  }
 
   const existing = db.prepare('SELECT id FROM admin_users WHERE username = ?').get(config.adminUsername);
   if (!existing) {

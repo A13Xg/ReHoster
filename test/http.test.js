@@ -102,6 +102,28 @@ test('settings reject an invalid timezone and accept a valid one', async () => {
   assert.equal(after.status, 200);
 });
 
+test('Settings page port range and restart policy are validated and take effect', async () => {
+  const c = new Client(baseUrl);
+  await c.login('Admin', 'a-much-better-password');
+  const token = await c.csrfToken('/admin/groups');
+  const post = (form) => c.post('/admin/settings', { form: { _csrf: token, ...form } });
+
+  assert.equal((await post({ port_range_start: '6000', port_range_end: '5000' })).status, 400);
+  assert.equal((await post({ port_range_start: 'abc', port_range_end: '5000' })).status, 400);
+  assert.equal((await post({ docker_restart_policy: 'sometimes' })).status, 400);
+
+  assert.equal((await post({ port_range_start: '5200', port_range_end: '5300', docker_restart_policy: 'always' })).status, 302);
+  const runtimeSettings = require('../src/services/runtimeSettings');
+  const portService = require('../src/services/portService');
+  assert.deepEqual(runtimeSettings.getPortRange(), { start: 5200, end: 5300 });
+  assert.equal(runtimeSettings.getRestartPolicy(), 'always');
+  assert.equal(portService.assignPort(), 5200);
+  assert.throws(() => portService.assignPort(4100), /out of range \(5200-5300\)/);
+
+  // Restore the defaults for later tests.
+  assert.equal((await post({ port_range_start: '4000', port_range_end: '4999', docker_restart_policy: 'unless-stopped' })).status, 302);
+});
+
 test('file editor saves files larger than 100 KB and blocks symlink escapes', async (t) => {
   const db = require('../src/config/db');
   const appDir = path.join(tmp, 'managed-apps', 'files-app');

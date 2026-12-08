@@ -94,6 +94,7 @@
         <input class="form-input" type="number" name="port_range_end" value="<%= settings.port_range_end || '4999' %>" />
       </div>
     </div>
+    <p class="text-muted" style="margin-top:0.75rem;font-size:0.85rem;">The port range applies to new port assignments. The restart policy applies the next time an app's container is (re)deployed. Existing containers keep their current ports and policy.</p>
   </div>
 
   <div class="card" style="margin-bottom:1.5rem;">

@@ -11,6 +11,7 @@ const { safeEqual } = require('../utils/security');
 const { getAppDir, ensureDir } = require('../utils/paths');
 const { runCommand } = require('../utils/shell');
 const portService = require('./portService');
+const runtimeSettings = require('./runtimeSettings');
 const gitService = require('./gitService');
 const dockerService = require('./dockerService');
 const logService = require('./logService');
@@ -321,8 +322,9 @@ function updateAppDetails(id, payload) {
   const requestedPortRaw = String(payload.port || '').trim();
   if (requestedPortRaw.length > 0) {
     const requestedPort = parseInt(requestedPortRaw, 10);
-    if (!Number.isInteger(requestedPort) || requestedPort < config.appPortStart || requestedPort > config.appPortEnd) {
-      throw new Error(`External host port must be in range ${config.appPortStart}-${config.appPortEnd}`);
+    const range = runtimeSettings.getPortRange();
+    if (!Number.isInteger(requestedPort) || requestedPort < range.start || requestedPort > range.end) {
+      throw new Error(`External host port must be in range ${range.start}-${range.end}`);
     }
 
     const conflict = db.prepare('SELECT id FROM apps WHERE port = ? AND id != ?').get(requestedPort, id);
@@ -677,7 +679,7 @@ async function runDeploy(appId) {
       hostPort: app.port,
       containerPort: app.container_port,
       envVars,
-      restartPolicy: config.dockerRestartPolicy,
+      restartPolicy: runtimeSettings.getRestartPolicy(),
       cpuLimit: app.cpu_limit || null,
       memoryLimit: app.memory_limit || null,
     });
