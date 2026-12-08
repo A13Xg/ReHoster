@@ -61,6 +61,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Logged in with the defaults, then `GET /admin/apps` returned 200.
 - Recommended action: In `requireAuth`, redirect every authenticated request except the change-password page while `session.forcePasswordChange` is set. Return 403 JSON for non-HTML clients.
 - Plan: Auto-fix in PR (small, testable).
+- **Status:** Fixed in `afa1d22` (tested in `test/http.test.js`).
 
 **SEC-02: Silent fallback to a hard-coded session secret**
 - Severity: Medium
@@ -69,6 +70,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Code inspection.
 - Recommended action: In production, if the secret is missing or a known placeholder, generate a random one-off secret at startup and log a loud warning. Sessions then reset on restart, but they cannot be forged. Outside production, keep the fallback but warn.
 - Plan: Auto-fix in PR.
+- **Status:** Fixed in `afa1d22` (tested in `test/production.test.js`).
 
 **SEC-03: Stack traces with absolute paths shown to unauthenticated users**
 - Severity: Medium
@@ -77,6 +79,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: The baseline webhook curl returned the full stack.
 - Recommended action: Show stacks only when `NODE_ENV === 'development'` and the session is authenticated.
 - Plan: Auto-fix in PR.
+- **Status:** Fixed in `afa1d22`.
 
 **SEC-04: File browser follows symlinks out of the app directory**
 - Severity: Medium
@@ -85,6 +88,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Code inspection. `fs.readFileSync`, `res.download` and `fs.writeFileSync` all follow symlinks.
 - Recommended action: Resolve `realpath` of the target (or of its nearest existing parent) and require it to stay inside `realpath(base)`.
 - Plan: Auto-fix in PR (with tests).
+- **Status:** Fixed in `afa1d22` (unit and HTTP tests).
 
 **SEC-05: Tokens compared with `===` (not constant-time)**
 - Severity: Low
@@ -93,6 +97,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Code inspection.
 - Recommended action: Use `crypto.timingSafeEqual` on equal-length buffers.
 - Plan: Auto-fix in PR.
+- **Status:** Fixed in `afa1d22`.
 
 **SEC-06: Branch names starting with `-` accepted**
 - Severity: Low
@@ -101,6 +106,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Code inspection.
 - Recommended action: Reject names that start with `-` or contain `..`.
 - Plan: Auto-fix in PR.
+- **Status:** Fixed in `afa1d22`, plus a guard in `gitService`.
 
 **SEC-07: Locale/timezone settings are not validated**
 - Severity: Low
@@ -111,6 +117,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Code inspection.
 - Recommended action: Validate both with `Intl.DateTimeFormat` on save and import, and escape `<` in the inline JSON.
 - Plan: Auto-fix in PR.
+- **Status:** Fixed in `afa1d22` and `01a3434`.
 
 **SEC-08: Login form is exempt from CSRF**
 - Severity: Info
@@ -119,6 +126,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Code inspection.
 - Recommended action: Add the token to the login form.
 - Plan: Recommend only (low value; touches the login UX).
+- **Status:** Deferred: recommend only.
 
 **SEC-09: Default in-memory session store**
 - Severity: Info
@@ -127,6 +135,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Code inspection.
 - Recommended action: Use a SQLite-backed store.
 - Plan: Recommend only (new dependency; behaviour change to verify by hand).
+- **Status:** Deferred: needs a new dependency and manual verification.
 
 **SEC-10: Webhook has no signature verification**
 - Severity: Info
@@ -135,6 +144,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Code inspection.
 - Recommended action: Optionally verify the HMAC with a per-app secret.
 - Plan: Recommend only (product decision).
+- **Status:** Deferred: product decision.
 
 **SEC-11: Panel container runs as root with the Docker socket mounted**
 - Severity: Info
@@ -143,6 +153,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Code inspection.
 - Recommended action: Consider a docker-socket-proxy.
 - Plan: Recommend only.
+- **Status:** Deferred: by design (documented).
 
 **SEC-12: SQLite WAL/SHM files in early history**
 - Severity: Info
@@ -151,6 +162,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: `git cat-file -s da615d4:data/hosting-panel.sqlite-wal` returns `0`.
 - Recommended action: None.
 - Plan: No action.
+- **Status:** No action needed.
 
 ### Correctness bugs
 
@@ -165,6 +177,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: The baseline curl returned 403.
 - Recommended action: Exempt `/api/webhooks/` from CSRF, mount the webhook route before the auth-gated routers, and scope the router-level gate to `/admin`.
 - Plan: Auto-fix in PR (with tests).
+- **Status:** Fixed in `afa1d22` (tested in `test/webhook.test.js`).
 
 **BUG-02: Login impossible in production over plain HTTP**
 - Severity: High
@@ -173,6 +186,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Baseline production login: no `Set-Cookie`, then redirected back to /login.
 - Recommended action: Add a `COOKIE_SECURE` env var (`auto` by default, which sets `Secure` only on HTTPS requests; `true`/`false` to force) and a `TRUST_PROXY` env var.
 - Plan: Auto-fix in PR.
+- **Status:** Fixed in `afa1d22` (tested in `test/production.test.js`).
 
 **BUG-03: Metrics charts always empty**
 - Severity: Medium
@@ -181,6 +195,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: `datetime('now','-3600seconds')` returns null. `'-3600 seconds'` works.
 - Recommended action: Use a bound parameter with a space.
 - Plan: Auto-fix in PR (with tests).
+- **Status:** Fixed in `afa1d22` (tested in `test/metrics.test.js`).
 
 **BUG-04: The file editor cannot save files over 100 KB**
 - Severity: Medium
@@ -189,6 +204,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Code inspection: the global parser runs first.
 - Recommended action: Give the save route its own parser with a 50 MB limit, and skip the global parser for it.
 - Plan: Auto-fix in PR (with tests).
+- **Status:** Fixed in `afa1d22`; 300 KB save tested.
 
 **BUG-05: No per-app lock on deploy/rebuild/pull**
 - Severity: Medium
@@ -197,6 +213,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Code inspection.
 - Recommended action: Keep an in-process per-app lock. A concurrent trigger is rejected with 409, or skipped by the webhook.
 - Plan: Auto-fix in PR.
+- **Status:** Fixed in `afa1d22`; delete is locked too (tested).
 
 **BUG-06: Dead theme-toggle code posts to a route that does not exist**
 - Severity: Low
@@ -205,6 +222,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Grep: no such route and no `themeToggle` element.
 - Recommended action: Remove the dead fetch and button wiring. Keep applying the stored theme.
 - Plan: Auto-fix in PR.
+- **Status:** Fixed in `afa1d22`.
 
 **BUG-07: Some settings are saved but never used**
 - Severity: Low
@@ -213,6 +231,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Grep.
 - Recommended action: Decide the precedence between env and the DB setting, then wire them up or remove the fields.
 - Plan: Recommend only (product decision: changing precedence could alter existing installs).
+- **Status:** Deferred: precedence between env and DB settings needs an owner decision.
 
 **BUG-08: Retention pruning runs only at startup**
 - Severity: Low
@@ -221,6 +240,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Code inspection.
 - Recommended action: Also prune daily.
 - Plan: Auto-fix in PR.
+- **Status:** Fixed in `afa1d22`.
 
 **BUG-09: System log feed is broken in two ways**
 - Severity: Low
@@ -231,6 +251,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Grep: no callers of `systemLogService.info/warn/error`.
 - Recommended action: Treat a numeric `since` as an id. Decide what should be logged.
 - Plan: Auto-fix in PR for the `since` handling. Recommend only for what to log.
+- **Status:** Partially fixed in `afa1d22`: numeric `since` handled. What to log is deferred.
 
 **BUG-10: Update-check request is never destroyed on timeout**
 - Severity: Low
@@ -239,6 +260,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Code inspection.
 - Recommended action: Call `req.destroy()`.
 - Plan: Auto-fix in PR.
+- **Status:** Fixed in `afa1d22`; a 404 (no releases) is treated as "no release".
 
 **BUG-11: `createApp` skips validation that `updateAppDetails` does**
 - Severity: Low
@@ -247,6 +269,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Code inspection.
 - Recommended action: Share the validation.
 - Plan: Auto-fix in PR.
+- **Status:** Fixed in `afa1d22`.
 
 **BUG-12: Misleading or missing system metrics**
 - Severity: Low
@@ -258,6 +281,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Code inspection.
 - Recommended action: Use `os.loadavg()/os.cpus().length`, with `os.totalmem/freemem` as the fallback.
 - Plan: Auto-fix in PR (the disk part stays Linux-only).
+- **Status:** Fixed in `afa1d22` and `f61b2c2` (POSIX `df`, works on macOS).
 
 ### Dependencies
 
@@ -268,6 +292,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Baseline audit.
 - Recommended action: Fold in #6–#9, run `npm audit fix`, and upgrade `simple-git` to 4.x.
 - Plan: Auto-fix in PR.
+- **Status:** Fixed in `e91a61a`..`8c427c4`. `npm audit`: 0 vulnerabilities.
 
 **DEP-02: Unused dependency**
 - Severity: Low
@@ -276,6 +301,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Grep.
 - Recommended action: Remove it.
 - Plan: Auto-fix in PR.
+- **Status:** Fixed in `8c427c4`.
 
 **DEP-03: Outdated majors**
 - Severity: Info
@@ -284,6 +310,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: `npm outdated`.
 - Recommended action: Bump only where tests stay green. Express 5 changes route syntax and error semantics, so it needs a dedicated migration.
 - Plan: Partially auto-fix (low-risk bumps that pass the new tests). Recommend only for express 5.
+- **Status:** Partially fixed: bcrypt 6 and simple-git 4. Deferred: express 5, ejs 7, dotenv 18 (noisy log output), pino 10, express-rate-limit 8, better-sqlite3 13 (each needs a dedicated check).
 
 ### Tests and CI
 
@@ -294,6 +321,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Baseline.
 - Recommended action: Add a `node:test` suite (no new framework) covering validation, path safety, auth gate, CSRF, webhook, metrics query, file save.
 - Plan: Auto-fix in PR.
+- **Status:** Fixed in `01a3434`: 27 tests.
 
 **CI-01: No CI, Dependabot config or code scanning**
 - Severity: High
@@ -302,6 +330,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: `ls .github` fails.
 - Recommended action: Add a CI workflow (Node 20/22: `npm ci`, lint, tests, smoke start), `dependabot.yml` (npm and github-actions), and CodeQL (public repo).
 - Plan: Auto-fix in PR.
+- **Status:** Fixed in `f5f348e`.
 
 **QUAL-01: No linter**
 - Severity: Low
@@ -310,6 +339,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Baseline.
 - Recommended action: Add an ESLint flat config plus `npm run lint`.
 - Plan: Auto-fix in PR.
+- **Status:** Fixed in `574cc72`.
 
 ### Code quality
 
@@ -320,6 +350,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Grep.
 - Recommended action: Remove them and note the roadmap in the README instead.
 - Plan: Auto-fix in PR.
+- **Status:** Fixed in `afa1d22`.
 
 **QUAL-03: Deprecated security header and no CSP**
 - Severity: Info
@@ -328,6 +359,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Code inspection.
 - Recommended action: Set it to `0`. Adding a CSP needs the inline scripts refactored first.
 - Plan: Auto-fix in PR for the header. Recommend only for the CSP.
+- **Status:** Header fixed in `afa1d22`. CSP deferred (inline scripts).
 
 ### Build and config
 
@@ -341,6 +373,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Code inspection.
 - Recommended action: Drop the `version` key, simplify the CMD and document it.
 - Plan: Auto-fix in PR.
+- **Status:** Fixed in `23c1fea`.
 
 ### Documentation and licensing
 
@@ -356,6 +389,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Compared against the code.
 - Recommended action: Rewrite those sections and add badges.
 - Plan: Auto-fix in PR.
+- **Status:** Fixed in `0ff0db8`, which also corrects `docs/WIKI.md`.
 
 **DOC-02: No LICENSE file**
 - Severity: Low
@@ -364,6 +398,7 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: `ls`.
 - Recommended action: The owner should add a LICENSE file with the copyright holder.
 - Plan: Recommend only (legal decision).
+- **Status:** Deferred: legal decision.
 
 **DOC-03: No screenshots**
 - Severity: Low
@@ -372,10 +407,67 @@ Severity scale: Critical / High / Medium / Low / Info.
 - Evidence: Inspection.
 - Recommended action: Capture the login, apps, settings and metrics pages headlessly.
 - Plan: Auto-fix in PR.
+- **Status:** Fixed in `1859af4`.
 
 ### Accessibility
 
 No significant issues found. The login and forms use `<label for>`, images have `alt`, and `<html lang>` is set. The A11Y review was a sampling of the views, not a full audit.
+
+### Found during the work
+
+**SEC-13: Panel ran a package installer from inside a web request**
+- Severity: Medium
+- Location: `src/services/appService.js` (`ensureDockerAvailable`), `src/services/dockerService.js` (`attemptDockerAutoRepair`)
+- Description: The first time Docker was unreachable during any request, the panel ran `install-prereqs.sh`. That script uses `sudo`, pipes the NodeSource setup script into bash, and installs packages. Running it unattended from an HTTP request is a surprising side effect.
+- Evidence: Code inspection (`install-prereqs.sh:7-55`).
+- Recommended action: Make it opt-in.
+- Plan: Auto-fix in PR.
+- **Status:** Fixed in `01a3434`. It is now opt-in via `DOCKER_AUTO_REPAIR=true`, so the default behaviour has changed.
+
+**BUILD-02: Panel Docker image had no Docker CLI**
+- Severity: High
+- Location: `Dockerfile:1`
+- Description: The panel image is built `FROM node:20` and never installs the Docker CLI. The containerised panel therefore could not build or run apps through the mounted socket. Node 20 is also end-of-life.
+- Evidence: The `node:20` image ships no `docker` binary.
+- Recommended action: Copy the CLI and the buildx plugin from `docker:27-cli`, and move to Node 24.
+- Plan: Auto-fix in PR.
+- **Status:** Fixed in `23c1fea` and `536edf1`. CI builds the image and runs `docker --version` inside it. Not verified against a live daemon.
+
+**DOC-04: README described a file-browser "Delete" that does not exist**
+- Severity: Low
+- Location: `README.md` (File Browser table)
+- Description: The UI has no delete operation.
+- Evidence: Grep of `files.ejs`.
+- Recommended action: Remove the row, or implement delete.
+- Plan: Auto-fix in PR (doc).
+- **Status:** Fixed in `0ff0db8`.
+
+**SEC-14: File save/upload routes rely on the global /admin limiter only**
+- Severity: Low
+- Location: `src/routes/appRoutes.js` (save/upload)
+- Description: Flagged by CodeQL `js/missing-rate-limiting` on the PR.
+- Evidence: CodeQL alert #1.
+- Recommended action: Add a dedicated limiter.
+- Plan: Auto-fix in PR.
+- **Status:** Fixed in `71d39af`.
+
+**INFO-01: Health checks from a containerised panel**
+- Severity: Info
+- Location: `src/services/healthService.js:36`
+- Description: Health checks probe `http://localhost:<port>`. When the panel itself runs in Docker, that is the panel container, not the host, so app health will read "unhealthy".
+- Evidence: Code inspection.
+- Recommended action: Make the probe host configurable (e.g. `host.docker.internal`).
+- Plan: Recommend only.
+- **Status:** Deferred.
+
+**INFO-02: Generated app Dockerfiles use `node:20-alpine` (EOL)**
+- Severity: Info
+- Location: `src/services/dockerService.js` (`buildNodeDockerfile` / `buildStaticDockerfile`)
+- Description: Changing this alters every user's app runtime on its next rebuild.
+- Evidence: Code inspection.
+- Recommended action: Move to a supported Node LTS.
+- Plan: Recommend only (behaviour change for deployed apps).
+- **Status:** Deferred.
 
 ## 5. Action plan (this PR)
 
@@ -388,3 +480,26 @@ No significant issues found. The login and forms use `<label for>`, images have 
 7. Add CI, CodeQL and Dependabot config (CI-01).
 8. Update the README and docs, then add screenshots and badges (DOC-01, DOC-03).
 9. Verify: clean install, lint, tests, smoke start, then CI. Update this doc with a Status for each finding and an Outcome section.
+
+## 6. Outcome
+
+| Check | Before (`33ae0f7`) | After (`audit/7DEC`) |
+|---|---|---|
+| `npm ci` | OK | OK |
+| `npm audit` | 13 vulnerabilities (4 critical, 3 high, 6 moderate) | **0** |
+| Lint | None configured | `npm run lint` (ESLint 10): clean |
+| Tests | None | `npm test`: **27/27 pass** (unit, HTTP, webhook, metrics, production mode) |
+| Build | n/a | Docker image builds in CI; Docker CLI present |
+| Smoke (dev) | `/login` 200 | `/login` 200 |
+| Smoke (production over HTTP) | Login impossible (no cookie) | Login works; forced password change enforced |
+| Webhook | 403 CSRF + stack trace | JSON 403 for a bad token; ping and push handled |
+| CI | None | Node 20/22/24 lint + test + smoke, npm audit, Docker build, CodeQL: all green |
+
+**Tally:** 42 findings in total. 30 fixed, 3 partially fixed (BUG-09, DEP-03, QUAL-03), 8 deferred (recommend only or by design), 1 needing no action.
+
+**Needs a human:**
+- Add a `LICENSE` file (DOC-02).
+- Decide the env vs DB precedence for the port range and restart policy (BUG-07).
+- Add a persistent session store (SEC-09).
+- Optional: webhook HMAC (SEC-10), CSP (QUAL-03), express 5 migration (DEP-03), generated-Dockerfile Node version (INFO-02), health-check host for the containerised panel (INFO-01).
+- Behaviour change to note: Docker auto-repair is now opt-in (SEC-13).

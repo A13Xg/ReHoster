@@ -30,8 +30,4 @@ function assignPort(requestedPort) {
   throw new Error(`No available ports in range ${appPortStart}-${appPortEnd}`);
 }
 
-function releasePort(_port) {
-  // No-op: ports are freed automatically when the app row is deleted or status set to 'deleted'
-}
-
-module.exports = { getUsedPorts, assignPort, releasePort };
+module.exports = { getUsedPorts, assignPort };

@@ -6,7 +6,8 @@ const db = require('../config/db');
 
 const router = express.Router();
 
-router.use(requireAuth);
+// Scope the auth gate to /admin so it does not swallow routes from routers mounted later.
+router.use('/admin', requireAuth);
 
 router.get('/admin/groups', (req, res, next) => {
   try {

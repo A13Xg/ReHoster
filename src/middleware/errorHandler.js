@@ -1,6 +1,7 @@
 'use strict';
 
 const pino = require('pino');
+const config = require('../config/env');
 const logger = pino({ name: 'error-handler' });
 
 function errorHandler(err, req, res, next) {
@@ -13,12 +14,16 @@ function errorHandler(err, req, res, next) {
     return next(err);
   }
 
+  // Only show stack traces to logged-in admins on development installs; they
+  // contain absolute paths and internals that anonymous visitors must not see.
+  const showStack = config.nodeEnv === 'development' && !!(req.session && req.session.userId);
+
   if (req.accepts('html')) {
     return res.status(status).render('error', {
       title: `Error ${status}`,
       status,
       message,
-      stack: process.env.NODE_ENV !== 'production' ? err.stack : null,
+      stack: showStack ? err.stack : null,
     });
   }
 

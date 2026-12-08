@@ -26,7 +26,7 @@ router.get('/admin/analytics', requireAuth, (req, res, next) => {
   }
 });
 
-router.get('/analytics.json', (req, res, next) => {
+router.get('/analytics.json', requireAuth, (req, res, next) => {
   try {
     res.json(getAnalyticsData());
   } catch (err) {

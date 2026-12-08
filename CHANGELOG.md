@@ -9,6 +9,28 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed / Security (7DEC audit, see `7DECaudit.md`)
+- Deploy webhooks work again. They were blocked by CSRF and by an auth gate that caught every route.
+- Login works in production over plain HTTP. New `COOKIE_SECURE` (default `auto`) and `TRUST_PROXY` settings.
+- The forced password change for the seeded admin is now enforced on every route.
+- Placeholder or missing `SESSION_SECRET` values are never used in production.
+- File browser operations refuse symlinks that resolve outside the app directory.
+- Constant-time CSRF and webhook token checks. Branch names that look like git options are rejected.
+- Locale and timezone settings are validated. Inline JSON on the metrics page is escaped.
+- Metrics charts are populated again (broken SQLite time modifier). CPU is normalised per core, and memory and disk work on macOS.
+- The file editor can save files larger than 100 KB (up to 50 MB).
+- Per-app lock so deploy, rebuild, pull and delete never overlap.
+- Log and analytics retention pruning runs daily, not just at startup.
+- Docker auto-repair (running the prerequisite installer) is now opt-in via `DOCKER_AUTO_REPAIR`.
+- The panel Docker image now includes the Docker CLI and uses Node 24.
+
+### Changed
+- Dependencies: bcrypt 6, simple-git 4, patched express/body-parser/qs/proxy-addr/tar. `npm audit` is clean. Removed the unused `pino-pretty`.
+- Removed dead code: `schedulerService`, `reverseProxyService` and unused helpers.
+
+### Added
+- `node:test` suite (`npm test`), ESLint (`npm run lint`), GitHub Actions CI, CodeQL and Dependabot.
+
 ### Added
 
 #### Git Update Robustness

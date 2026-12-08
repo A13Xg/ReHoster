@@ -1,4 +1,9 @@
-FROM node:20
+FROM node:24
+
+# The panel drives the host's Docker daemon through the mounted socket, so it
+# needs the Docker CLI (plus the buildx plugin used by `docker build`).
+COPY --from=docker:27-cli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker:27-cli /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
 
 WORKDIR /app
 
@@ -14,4 +19,5 @@ ENV PORT=3000
 
 EXPOSE 3000
 
-CMD ["sh", "-lc", "node src/db/init.js && node src/server.js"]
+# server.js runs the idempotent DB init/migrations itself before listening.
+CMD ["node", "src/server.js"]

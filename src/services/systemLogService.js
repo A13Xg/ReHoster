@@ -16,6 +16,10 @@ function error(source, message) { log('error', source, message); }
 function debug(source, message) { log('debug', source, message); }
 
 function getRecentLogs(limit, since) {
+  // The browser terminal polls with the last seen numeric id.
+  if (since && /^\d+$/.test(String(since))) {
+    return db.prepare('SELECT * FROM system_logs WHERE id > ? ORDER BY id DESC LIMIT ?').all(Number(since), limit);
+  }
   if (since) {
     return db.prepare('SELECT * FROM system_logs WHERE created_at > ? ORDER BY created_at DESC LIMIT ?').all(since, limit);
   }

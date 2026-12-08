@@ -101,8 +101,8 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script>
     (function () {
-      const locale = <%- JSON.stringify(locale || 'en-US') %>;
-      const timezone = <%- JSON.stringify(timezone || 'UTC') %>;
+      const locale = <%- jsonForScript(locale || 'en-US') %>;
+      const timezone = <%- jsonForScript(timezone || 'UTC') %>;
       let rangeSeconds = 24 * 3600;
       let cpuChart;
       let memChart;
@@ -209,7 +209,7 @@
       rangeSlider.addEventListener('change', refresh);
       document.getElementById('refreshMetricsBtn').addEventListener('click', refresh);
 
-      const initialSeries = <%- chartsData && chartsData.lastDay ? chartsData.lastDay : '{}' %>;
+      const initialSeries = <%- jsonForScript(chartsData && chartsData.lastDay ? chartsData.lastDay : {}) %>;
       updateCharts(initialSeries);
       setInterval(refresh, 30000);
     })();

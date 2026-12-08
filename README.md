@@ -3,7 +3,13 @@
 > A self-hosted, browser-based deployment panel — a mini-PaaS that runs on a Linux/macOS server and lets you clone, build, run, and manage multiple containerised applications from a single web console.
 
 <p align="center">
-  <img src="src/public/media/Re-HosterLogo.png" alt="ReHoster Logo" width="120" />
+  <img src="media/Re-HosterLogo.png" alt="ReHoster Logo" width="120" />
+</p>
+
+<p align="center">
+  <a href="https://github.com/A13Xg/ReHoster/actions/workflows/ci.yml"><img src="https://github.com/A13Xg/ReHoster/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/A13Xg/ReHoster/actions/workflows/codeql.yml"><img src="https://github.com/A13Xg/ReHoster/actions/workflows/codeql.yml/badge.svg" alt="CodeQL" /></a>
+  <img src="https://img.shields.io/badge/node-%3E%3D20-339933?logo=node.js&logoColor=white" alt="Node.js >= 20" />
 </p>
 
 ---
@@ -15,6 +21,7 @@
 ## Table of Contents
 
 1. [What It Does](#what-it-does)
+   - [Screenshots](#screenshots)
 2. [Architecture](#architecture)
 3. [Requirements](#requirements)
 4. [Quick Start](#quick-start)
@@ -32,7 +39,8 @@
 16. [Security Model](#security-model)
 17. [Troubleshooting](#troubleshooting)
 18. [Future Roadmap](#future-roadmap)
-19. [Changelog](#changelog)
+19. [Development, Tests & CI](#development-tests--ci)
+20. [Changelog](#changelog)
 
 ---
 
@@ -51,7 +59,18 @@ Managing apps on a VPS traditionally requires SSH, manual `git clone`, authoring
 | **Post-start command** | Run a command inside the container after it fully starts (e.g. database migrations). |
 | **Groups & tags** | Organise apps into colour-coded groups with optional tags. |
 | **Self-upgrade** | Pull the latest panel version via the Upgrade page with automatic stash/unshallow/retry. |
-| **Webhook deploys** | Trigger redeploys via a per-app webhook URL. |
+| **Webhook deploys** | Trigger redeploys via a per-app webhook URL (see [Webhook Deploys](#webhook-deploys)). |
+| **Metrics & analytics** | Host CPU / memory / disk history and panel request analytics. |
+
+### Screenshots
+
+| Apps dashboard | App detail |
+|---|---|
+| ![Apps dashboard](docs/screenshots/apps.png) | ![App detail](docs/screenshots/app-detail.png) |
+
+| System metrics | Login |
+|---|---|
+| ![System metrics](docs/screenshots/metrics.png) | ![Login](docs/screenshots/login.png) |
 
 ---
 
@@ -72,8 +91,8 @@ Managing apps on a VPS traditionally requires SSH, manual `git clone`, authoring
    ├── authService           — bcrypt + sessions
    ├── updateService         — GitHub Releases API version check
    ├── healthService         — container health check polling
-   ├── reverseProxyService   — placeholder for Nginx/Caddy routing
-   └── schedulerService      — placeholder for cron / webhooks
+   ├── metricsService        — host CPU / memory / disk sampling
+   └── settingsService       — panel settings stored in SQLite
         ↓
 [ Linux / macOS Host ]
    ├── Git
@@ -91,7 +110,7 @@ Managing apps on a VPS traditionally requires SSH, manual `git clone`, authoring
 
 | Dependency | Minimum Version | Purpose |
 |---|---|---|
-| Node.js | 18 LTS (20+ recommended) | Runs the panel |
+| Node.js | 20+ (22 or 24 LTS recommended; Node 20 is end-of-life) | Runs the panel |
 | npm | 8+ | Installs panel dependencies |
 | Docker Engine | 24+ | Builds and runs managed apps |
 | Git | 2.x | Clones and updates app repos |
@@ -107,10 +126,10 @@ Managing apps on a VPS traditionally requires SSH, manual `git clone`, authoring
 ```bash
 git clone https://github.com/A13Xg/ReHoster.git
 cd ReHoster
-bash launcher.sh          # checks prereqs, generates .env, starts panel
+bash launch.sh            # checks prereqs, generates .env, starts panel
 ```
 
-The panel starts at **http://localhost:3000** — log in with the credentials set in `.env`.
+The panel starts at **http://localhost:3000** — log in with the credentials set in `.env`. On first login with the seeded admin account you **must** change the password before any other page is available.
 
 ---
 
@@ -215,8 +234,14 @@ All configuration is read from environment variables (`.env` file):
 | `BASE_HOST` | `http://localhost` | Base URL shown in the dashboard |
 | `DEFAULT_CONTAINER_PORT` | `3000` | Default port inside the container |
 | `DOCKER_RESTART_POLICY` | `unless-stopped` | Docker restart policy applied to all containers |
+| `DOCKER_CMD` | auto-detected | Path to the Docker CLI if it is not on `PATH` |
+| `DOCKER_AUTO_REPAIR` | `false` | When `true`, the panel runs `install-prereqs.sh` / `.ps1` (which may use `sudo` and install packages) the first time Docker is unreachable |
+| `COOKIE_SECURE` | `auto` | `auto` marks the session cookie `Secure` only on HTTPS requests; `true` / `false` force it |
+| `TRUST_PROXY` | unset | Express `trust proxy` value (e.g. `1`, `loopback`). Set it when the panel sits behind a TLS-terminating reverse proxy |
 | `LOCALE` | `en-US` | Panel locale for date/time formatting |
 | `TIMEZONE` | `UTC` | Panel timezone |
+
+> In production (`NODE_ENV=production`), a missing or placeholder `SESSION_SECRET` is replaced by a random per-process secret and a warning is logged — sessions then reset on every restart, so always set your own.
 
 ---
 
@@ -271,33 +296,19 @@ ReHoster auto-detects the primary language and framework at deploy time:
 When a repository has no `Dockerfile`, ReHoster generates one automatically.
 
 ### Node.js (default)
-```dockerfile
-FROM node:20-alpine
-WORKDIR /app
-COPY package*.json ./
-RUN npm install --omit=dev
-COPY . .
-RUN npm run build || true
-ENV PORT=3000
-EXPOSE 3000
-CMD ["npm", "start"]
-```
+
+A two-stage build on `node:20-alpine`:
+
+1. **Builder:** copies the repo and installs dependencies with the package manager matching the lockfile (`npm ci`, `yarn install --frozen-lockfile` or `pnpm install --frozen-lockfile`, via corepack). It then runs your build command if the repo has a `build` script.
+2. **Production:** reinstalls production-only dependencies. It also adds a Python venv, so Node apps that shell out to Python work, and runs as the `node` user with `CMD ["sh", "-lc", "<start command>"]`.
+
+Frontend-only frameworks (Vite, React, Vue, Angular, Svelte) are built in the builder stage. The output (`dist/`, `build/` or `public/`) is served by nginx on the container port.
 
 ### Python
-```dockerfile
-FROM python:3.11-slim
-RUN groupadd -r appuser && useradd -r -g appuser appuser
-WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends gcc g++ libpq-dev libffi-dev curl git ...
-RUN python -m venv /opt/venv
-ENV VIRTUAL_ENV=/opt/venv PATH="/opt/venv/bin:$PATH" PYTHONUNBUFFERED=1
-COPY requirements*.txt ./
-RUN /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
-RUN /opt/venv/bin/pip install --no-cache-dir gunicorn uvicorn[standard] || true
-COPY --chown=appuser:appuser . .
-USER appuser
-CMD ["sh", "-c", "gunicorn app:app --bind 0.0.0.0:8000 --workers 2 --timeout 120"]
-```
+
+Built on `python:3.11-slim`. It installs common build tools, creates a venv in `/opt/venv`, and installs dependencies from `requirements.txt`, `pyproject.toml` (Poetry or pip) or `Pipfile`. It adds `gunicorn` and `uvicorn[standard]` and runs as the non-root `appuser`.
+
+The default start command is `gunicorn <module> --bind 0.0.0.0:${PORT}`. The module is `<project>.wsgi:application` for Django (detected from `manage.py`) and `app:app` otherwise. Set **Start Command** to override it.
 
 ### Static / HTML (nginx)
 ```dockerfile
@@ -341,9 +352,10 @@ Each app has a built-in file browser at `/admin/apps/:id/files`.
 | **Rename** | Context menu (right-click) → Rename |
 | **Copy / Paste** | Context menu → Copy, then Paste in target directory |
 | **New file/folder** | + New File / + New Folder buttons |
-| **Delete** | Context menu → Delete |
 
 > Editable files: all text-based formats up to 50 MB. Binary files (images, archives, etc.) can be downloaded but not edited in-browser.
+>
+> Symlinks that point outside the app directory (or dangling symlinks) are refused by every file operation, so a deployed repository cannot be used to read or overwrite host files.
 
 ---
 
@@ -362,6 +374,22 @@ Navigate to **🔄 Upgrade** in the sidebar.
 > If the panel was **not** installed via `git clone` (e.g. downloaded as a zip), upgrade is unavailable. Download the latest release from [GitHub Releases](https://github.com/A13Xg/ReHoster/releases).
 
 ---
+
+## Webhook Deploys
+
+Each app has a webhook URL, shown on its detail page:
+
+```
+POST <BASE_HOST>:<PORT>/api/webhooks/deploy/<app-id>/<secret-token>
+```
+
+- Add it as a GitHub (or GitLab) push webhook. The content type can be JSON or form.
+- A `ping` event returns `{"ok": true, "message": "Webhook reachable"}`.
+- A push to another branch is skipped (`{"skipped": true, "reason": "branch_mismatch:<branch>"}`).
+- A push to the app's branch queues a pull and redeploy. If a deploy is already running for that app, the call is skipped with `reason: "deployment_in_progress"`.
+- Requests with an unknown app or a wrong token get `403 {"error": "Invalid webhook token"}`.
+
+The token is the only credential, so treat the URL as a secret.
 
 ## How Ports Work
 
@@ -383,6 +411,8 @@ docker compose up -d
 
 The compose file mounts the Docker socket (`/var/run/docker.sock`) so the panel can manage sibling containers (Docker-outside-Docker pattern).
 
+Create `.env` first (`cp .env.example .env` and edit it). Docker would otherwise create a directory called `.env` for the bind mount. The image bundles the Docker CLI and the buildx plugin, and talks to the host daemon through the socket. The panel is reachable on plain `http://host:3000`. Behind an HTTPS reverse proxy, also set `TRUST_PROXY` (see [Configuration](#configuration)).
+
 > ⚠️ Mounting the Docker socket grants the container root-equivalent access to the host. Only use this in trusted, controlled environments.
 
 ---
@@ -391,11 +421,13 @@ The compose file mounts the Docker socket (`/var/run/docker.sock`) so the panel 
 
 | Mechanism | Details |
 |---|---|
-| Authentication | Session-based; bcrypt-hashed passwords (cost 12) |
-| Session signing | `SESSION_SECRET` from environment |
-| CSRF protection | Synchronizer token in session, validated from `req.body._csrf` or `x-csrf-token` header |
+| Authentication | Session-based; bcrypt-hashed passwords (cost 12); the seeded admin must change the default password before using the panel |
+| Session signing | `SESSION_SECRET` from environment (placeholders are rejected in production) |
+| Session cookie | `HttpOnly`, `SameSite=Lax`, `Secure` on HTTPS (`COOKIE_SECURE`) |
+| CSRF protection | Synchronizer token in session, validated (constant-time) from `req.body._csrf` or `x-csrf-token` header; webhooks are exempt and use a per-app token |
 | Rate limiting | 20 requests / 15 min on the login endpoint |
-| Path traversal | `safeJoin()` utility rejects any path outside the app's `local_path` |
+| Path traversal | `safeJoin()` rejects any path outside the app's `local_path`, including via symlinks |
+| Error pages | Stack traces only for logged-in admins when `NODE_ENV=development` |
 | Docker command injection | `execFile`/`spawn` used — user input is never concatenated into shell strings |
 | App name sanitisation | Names reduced to `[a-z0-9-]` before use in paths and container names |
 | Git operations | `simple-git` used — no shell string interpolation |
@@ -404,6 +436,9 @@ The compose file mounts the Docker socket (`/var/run/docker.sock`) so the panel 
 ---
 
 ## Troubleshooting
+
+### Login redirects straight back to the login page
+The session cookie is not reaching the browser. If you terminate TLS in a reverse proxy, set `TRUST_PROXY=1` (or your proxy's address). If you forced `COOKIE_SECURE=true`, the panel must be served over HTTPS.
 
 ### Docker permission denied
 ```bash
@@ -450,6 +485,36 @@ Verify network access from the server. The panel retries twice with back-off bef
 
 ---
 
+## Development, Tests & CI
+
+```bash
+npm ci            # install
+npm run lint      # ESLint (flat config in eslint.config.js)
+npm test          # node:test suites in test/ (no Docker needed)
+npm run dev       # nodemon auto-restart
+```
+
+The tests create a throw-away SQLite database and app directory under the OS temp dir, start the Express app on a random port and exercise auth, CSRF, webhooks, the file browser, settings and metrics.
+
+**Project structure**
+
+```
+src/
+  app.js, server.js     Express app / process entry point (timers, DB init)
+  config/               env + SQLite connection
+  db/                   schema.sql + idempotent init/migrations
+  middleware/           auth, errors, settings, analytics
+  routes/               HTTP routes (admin UI, files, webhooks, settings…)
+  services/             docker, git, app lifecycle, metrics, health, updates
+  utils/                validation, path safety, shell, security helpers
+  views/, public/       EJS templates and static assets
+test/                   node:test suites
+```
+
+**CI** (`.github/workflows/ci.yml`) runs lint, tests and a server smoke test on Node 20, 22 and 24. It also runs `npm audit --audit-level=high` and builds the Docker image (nothing is pushed). CodeQL scans the JavaScript weekly and on every PR. Dependabot keeps npm, GitHub Actions and Docker base images current.
+
+---
+
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md) for a full history of changes.
@@ -458,4 +523,4 @@ See [CHANGELOG.md](CHANGELOG.md) for a full history of changes.
 
 ## License
 
-MIT — see `LICENSE` file (if present) or the repository root.
+Intended to be MIT-licensed, but no `LICENSE` file has been added to the repository yet. Until one is, all rights are reserved by the author.
