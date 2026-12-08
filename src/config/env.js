@@ -56,6 +56,11 @@ const config = {
   baseHost: requireEnv('BASE_HOST', 'http://localhost'),
   defaultContainerPort: parseInt(requireEnv('DEFAULT_CONTAINER_PORT', '3000'), 10),
   dockerRestartPolicy: requireEnv('DOCKER_RESTART_POLICY', 'unless-stopped'),
+  // Host the health checker uses to reach apps' published ports. 'localhost' when
+  // the panel runs on the host; 'host.docker.internal' when it runs in Docker.
+  healthCheckHost: requireEnv('HEALTH_CHECK_HOST', 'localhost'),
+  // Base image for generated Node/static app Dockerfiles.
+  appNodeImage: requireEnv('APP_NODE_IMAGE', 'node:24-alpine'),
   // Opt-in: let the panel run install-prereqs.sh/.ps1 when Docker is unreachable.
   dockerAutoRepair: ['true', '1', 'yes'].includes(String(process.env.DOCKER_AUTO_REPAIR || '').trim().toLowerCase()),
   panelVersion: (() => { try { return require('../../package.json').version || '1.0.0'; } catch { return '1.0.0'; } })(),
@@ -63,6 +68,13 @@ const config = {
 
 if (isNaN(config.port) || config.port < 1 || config.port > 65535) {
   throw new Error(`Invalid PORT value: ${process.env.PORT}`);
+}
+// Interpolated into generated Dockerfiles; allow only image-reference characters.
+if (!/^[a-z0-9][a-z0-9._/:@-]*$/i.test(config.appNodeImage)) {
+  throw new Error(`Invalid APP_NODE_IMAGE value: ${config.appNodeImage}`);
+}
+if (!/^[a-z0-9.:[\]-]+$/i.test(config.healthCheckHost)) {
+  throw new Error(`Invalid HEALTH_CHECK_HOST value: ${config.healthCheckHost}`);
 }
 if (isNaN(config.appPortStart) || isNaN(config.appPortEnd)) {
   throw new Error('APP_PORT_START and APP_PORT_END must be valid integers');

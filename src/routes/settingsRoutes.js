@@ -4,6 +4,7 @@ const express = require('express');
 const requireAuth = require('../middleware/requireAuth');
 const settingsService = require('../services/settingsService');
 const timeService = require('../services/timeService');
+const { parsePort, RESTART_POLICIES } = require('../services/runtimeSettings');
 
 const router = express.Router();
 
@@ -43,6 +44,22 @@ function pickAllowedSettings(source, { trim }) {
     const err = new Error('Theme must be "dark" or "light"');
     err.status = 400;
     throw err;
+  }
+  if (updates.docker_restart_policy !== undefined && !RESTART_POLICIES.includes(updates.docker_restart_policy)) {
+    const err = new Error(`Restart policy must be one of: ${RESTART_POLICIES.join(', ')}`);
+    err.status = 400;
+    throw err;
+  }
+  if (updates.port_range_start !== undefined || updates.port_range_end !== undefined) {
+    const start = parsePort(updates.port_range_start !== undefined ? updates.port_range_start : current.port_range_start);
+    const end = parsePort(updates.port_range_end !== undefined ? updates.port_range_end : current.port_range_end);
+    if (start === null || end === null || start >= end) {
+      const err = new Error('Port range must be two ports between 1 and 65535, with start below end');
+      err.status = 400;
+      throw err;
+    }
+    if (updates.port_range_start !== undefined) updates.port_range_start = String(start);
+    if (updates.port_range_end !== undefined) updates.port_range_end = String(end);
   }
   return updates;
 }

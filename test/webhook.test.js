@@ -54,6 +54,36 @@ test('webhook push for another branch is skipped', async () => {
   assert.equal(JSON.parse(res.text).skipped, true);
 });
 
+test('webhook verifies X-Hub-Signature-256 when GitHub sends one', async () => {
+  const crypto = require('crypto');
+  const body = JSON.stringify({ ref: 'refs/heads/other' });
+  const sign = (key) => 'sha256=' + crypto.createHmac('sha256', key).update(body).digest('hex');
+  const send = (signature) => new Client(baseUrl).post(`/api/webhooks/deploy/${appId}/${token}`, {
+    body,
+    headers: { 'content-type': 'application/json', 'x-github-event': 'push', 'x-hub-signature-256': signature },
+  });
+
+  const good = await send(sign(token));
+  assert.equal(good.status, 200);
+  assert.equal(JSON.parse(good.text).skipped, true);
+
+  const bad = await send(sign('some-other-secret'));
+  assert.equal(bad.status, 403);
+  assert.deepEqual(JSON.parse(bad.text), { error: 'Invalid webhook signature' });
+});
+
+test('webhook accepts GitHub form-encoded deliveries, signed or not', async () => {
+  const crypto = require('crypto');
+  const body = new URLSearchParams({ payload: JSON.stringify({ ref: 'refs/heads/other' }) }).toString();
+  const signature = 'sha256=' + crypto.createHmac('sha256', token).update(body).digest('hex');
+  const res = await new Client(baseUrl).post(`/api/webhooks/deploy/${appId}/${token}`, {
+    body,
+    headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-github-event': 'push', 'x-hub-signature-256': signature },
+  });
+  assert.equal(res.status, 200);
+  assert.equal(JSON.parse(res.text).reason, 'branch_mismatch:other');
+});
+
 test('per-app lock rejects concurrent operations', async () => {
   const appService = require('../src/services/appService');
   let release;

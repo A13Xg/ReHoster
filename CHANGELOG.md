@@ -9,6 +9,15 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added / Changed (7DEC audit follow-ups)
+- MIT `LICENSE` file.
+- The Settings page port range and restart policy now take effect (they were saved but ignored) and are validated. Environment values seed them, and are copied in once on upgrade so existing installs behave the same.
+- Sessions are stored in SQLite, so logins survive panel restarts (was the in-memory store).
+- Optional GitHub webhook signatures: when `X-Hub-Signature-256` is sent it must match the token. Form-encoded GitHub deliveries are parsed correctly.
+- `HEALTH_CHECK_HOST` (compose sets `host.docker.internal`), so health checks work when the panel runs in Docker.
+- Generated app Dockerfiles use `node:24-alpine` (was the EOL `node:20-alpine`); override with `APP_NODE_IMAGE`. **Apps pick this up on their next rebuild.**
+- Tests skip symlink-escape assertions on hosts that cannot create symlinks (e.g. Windows without Developer Mode).
+
 ### Fixed / Security (7DEC audit, see `7DECaudit.md`)
 - Deploy webhooks work again. They were blocked by CSRF and by an auth gate that caught every route.
 - Login works in production over plain HTTP. New `COOKIE_SECURE` (default `auto`) and `TRUST_PROXY` settings.

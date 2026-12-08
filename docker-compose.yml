@@ -22,8 +22,13 @@ services:
       PORT: 3000
       DATABASE_PATH: /app/data/hosting-panel.sqlite
       MANAGED_APPS_DIR: /app/managed-apps
+      # Apps publish their ports on the host, not inside this container.
+      HEALTH_CHECK_HOST: host.docker.internal
       # Plain HTTP on :3000 works out of the box (COOKIE_SECURE defaults to "auto").
       # Behind a TLS-terminating reverse proxy also set TRUST_PROXY (e.g. "1").
+    extra_hosts:
+      # Makes host.docker.internal resolve on Linux too (built in on Docker Desktop).
+      - "host.docker.internal:host-gateway"
     networks:
       - rehoster-net
 

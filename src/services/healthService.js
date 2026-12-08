@@ -4,6 +4,7 @@ const http = require('http');
 const https = require('https');
 const db = require('../config/db');
 const dockerService = require('./dockerService');
+const config = require('../config/env');
 
 function httpGet(url, timeoutMs) {
   return new Promise((resolve) => {
@@ -33,7 +34,7 @@ async function probeFirstHealthy(baseUrl, paths, timeoutMs) {
 
 async function checkAppHealth(app) {
   const probePaths = ['/health', '/api/health', '/status', '/'];
-  const internalUrl = `http://localhost:${app.port}`;
+  const internalUrl = `http://${config.healthCheckHost}:${app.port}`;
   const internal = await probeFirstHealthy(internalUrl, probePaths, 3000);
 
   let containerRunning = false;

@@ -295,14 +295,14 @@ function buildNodeDockerfile({ setupCommand, installCommand, productionInstallCo
   const pythonLine = pythonInstallCommand ? `RUN ${pythonInstallCommand}` : '';
 
   return `${GENERATED_DOCKERFILE_MARKER}
-FROM node:20-alpine AS builder
+FROM ${config.appNodeImage} AS builder
 WORKDIR /app
 COPY --chown=node:node . .
 ${setupLine}
 RUN ${installCommand}
 ${dockerBuildCommand}
 
-FROM node:20-alpine AS production
+FROM ${config.appNodeImage} AS production
 WORKDIR /app
 COPY --chown=node:node --from=builder /app .
 ${setupLine}
@@ -332,7 +332,7 @@ function buildStaticDockerfile({ setupCommand, installCommand, buildCommand, con
   const setupLine = setupCommand ? `RUN ${setupCommand}` : '';
 
   return `${GENERATED_DOCKERFILE_MARKER}
-FROM node:20-alpine AS builder
+FROM ${config.appNodeImage} AS builder
 WORKDIR /app
 COPY --chown=node:node . .
 ${setupLine}

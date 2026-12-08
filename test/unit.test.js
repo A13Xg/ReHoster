@@ -87,3 +87,28 @@ test('safeJoin blocks symlink escapes', { skip: !canSymlink() && 'symlinks not p
   assert.throws(() => safeJoin(base, 'leakdir/new.txt'), /Path traversal/);
   assert.throws(() => safeJoin(base, 'dangling'), /Path traversal/);
 });
+
+test('SqliteSessionStore persists sessions across store instances and drops expired ones', async () => {
+  const Database = require('better-sqlite3');
+  const SqliteSessionStore = require('../src/config/sessionStore');
+  const db = new Database(':memory:');
+  const call = (store, method, ...args) => new Promise((resolve, reject) => {
+    store[method](...args, (err, val) => (err ? reject(err) : resolve(val)));
+  });
+  const future = new Date(Date.now() + 60_000).toISOString();
+  const past = new Date(Date.now() - 1000).toISOString();
+
+  const first = new SqliteSessionStore(db, { pruneIntervalMs: 0 });
+  await call(first, 'set', 'live', { cookie: { expires: future }, userId: 1 });
+  await call(first, 'set', 'stale', { cookie: { expires: past }, userId: 2 });
+
+  // A fresh store on the same database simulates a panel restart.
+  const second = new SqliteSessionStore(db, { pruneIntervalMs: 0 });
+  assert.equal((await call(second, 'get', 'live')).userId, 1);
+  assert.equal(await call(second, 'get', 'stale'), null);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 1, 'expired row pruned on start');
+
+  await call(second, 'destroy', 'live');
+  assert.equal(await call(second, 'get', 'live'), null);
+  db.close();
+});

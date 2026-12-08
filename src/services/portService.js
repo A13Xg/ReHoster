@@ -1,7 +1,7 @@
 'use strict';
 
 const db = require('../config/db');
-const config = require('../config/env');
+const { getPortRange } = require('./runtimeSettings');
 
 function getUsedPorts() {
   const rows = db
@@ -12,7 +12,7 @@ function getUsedPorts() {
 
 function assignPort(requestedPort) {
   const used = getUsedPorts();
-  const { appPortStart, appPortEnd } = config;
+  const { start: appPortStart, end: appPortEnd } = getPortRange();
 
   if (requestedPort !== undefined && requestedPort !== null && requestedPort !== '') {
     const p = parseInt(requestedPort, 10);
