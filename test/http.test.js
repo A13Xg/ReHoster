@@ -1,6 +1,6 @@
 'use strict';
 
-const { setupEnv, startServer, Client, loginAndChangePassword } = require('./helpers');
+const { setupEnv, startServer, Client, loginAndChangePassword, canSymlink } = require('./helpers');
 
 const tmp = setupEnv();
 
@@ -102,13 +102,14 @@ test('settings reject an invalid timezone and accept a valid one', async () => {
   assert.equal(after.status, 200);
 });
 
-test('file editor saves files larger than 100 KB and blocks symlink escapes', async () => {
+test('file editor saves files larger than 100 KB and blocks symlink escapes', async (t) => {
   const db = require('../src/config/db');
   const appDir = path.join(tmp, 'managed-apps', 'files-app');
   fs.mkdirSync(appDir, { recursive: true });
   fs.writeFileSync(path.join(appDir, 'big.txt'), 'x');
   fs.writeFileSync(path.join(tmp, 'outside-secret.txt'), 'top secret');
-  fs.symlinkSync(path.join(tmp, 'outside-secret.txt'), path.join(appDir, 'leak.txt'));
+  const symlinks = canSymlink();
+  if (symlinks) fs.symlinkSync(path.join(tmp, 'outside-secret.txt'), path.join(appDir, 'leak.txt'));
   const { lastInsertRowid: id } = db.prepare(
     `INSERT INTO apps (name, safe_name, repo_url, branch, local_path, port, container_port, container_name, image_name, status)
      VALUES ('files-app', 'files-app', 'https://github.com/a/b', 'main', ?, 4500, 3000, 'rehoster-files-app', 'rehoster-img-files-app', 'stopped')`
@@ -125,6 +126,11 @@ test('file editor saves files larger than 100 KB and blocks symlink escapes', as
   });
   assert.equal(save.status, 200, save.text.slice(0, 200));
   assert.equal(fs.readFileSync(path.join(appDir, 'big.txt'), 'utf8').length, content.length);
+
+  if (!symlinks) {
+    t.diagnostic('symlinks not permitted on this host; symlink-escape checks skipped');
+    return;
+  }
 
   const view = await c.get(`/admin/apps/${id}/files/view?path=leak.txt`);
   assert.equal(view.status, 400);

@@ -10,6 +10,7 @@ const {
   isValidRepoUrl, isValidBranchName, sanitizeAppName, validateAppInput,
 } = require('../src/utils/validation');
 const { safeEqual, jsonForScript } = require('../src/utils/security');
+const { canSymlink } = require('./helpers');
 
 test('isValidRepoUrl accepts GitHub https/ssh and rejects others', () => {
   assert.equal(isValidRepoUrl('https://github.com/A13Xg/ReHoster'), true);
@@ -52,7 +53,7 @@ test('jsonForScript cannot close a <script> element', () => {
   assert.equal(JSON.parse(out), '</script><script>alert(1)</script>');
 });
 
-test('safeJoin blocks lexical traversal and symlink escapes', () => {
+function makePathsFixture() {
   // paths.js loads config; give it harmless defaults.
   process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-session-secret-0123456789abcdef';
   const { safeJoin } = require('../src/utils/paths');
@@ -63,15 +64,24 @@ test('safeJoin blocks lexical traversal and symlink escapes', () => {
   fs.mkdirSync(outside);
   fs.writeFileSync(path.join(outside, 'secret.txt'), 'secret');
   fs.writeFileSync(path.join(base, 'ok.txt'), 'ok');
+  return { safeJoin, root, base, outside };
+}
+
+test('safeJoin blocks lexical traversal', () => {
+  const { safeJoin, base } = makePathsFixture();
+  assert.equal(safeJoin(base, 'ok.txt'), path.join(base, 'ok.txt'));
+  assert.equal(safeJoin(base, 'sub/new-file.txt'), path.join(base, 'sub', 'new-file.txt'));
+  assert.throws(() => safeJoin(base, '../outside/secret.txt'), /Path traversal/);
+});
+
+test('safeJoin blocks symlink escapes', { skip: !canSymlink() && 'symlinks not permitted on this host' }, () => {
+  const { safeJoin, root, base, outside } = makePathsFixture();
   fs.symlinkSync(path.join(outside, 'secret.txt'), path.join(base, 'leak'));
   fs.symlinkSync(outside, path.join(base, 'leakdir'));
   fs.symlinkSync(path.join(base, 'ok.txt'), path.join(base, 'inner-link'));
   fs.symlinkSync(path.join(root, 'does-not-exist'), path.join(base, 'dangling'));
 
-  assert.equal(safeJoin(base, 'ok.txt'), path.join(base, 'ok.txt'));
-  assert.equal(safeJoin(base, 'sub/new-file.txt'), path.join(base, 'sub', 'new-file.txt'));
   assert.equal(safeJoin(base, 'inner-link'), path.join(base, 'inner-link'));
-  assert.throws(() => safeJoin(base, '../outside/secret.txt'), /Path traversal/);
   assert.throws(() => safeJoin(base, 'leak'), /Path traversal/);
   assert.throws(() => safeJoin(base, 'leakdir/secret.txt'), /Path traversal/);
   assert.throws(() => safeJoin(base, 'leakdir/new.txt'), /Path traversal/);

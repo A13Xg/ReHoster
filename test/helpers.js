@@ -93,4 +93,22 @@ async function loginAndChangePassword(client, newPassword = 'a-much-better-passw
   return newPassword;
 }
 
-module.exports = { setupEnv, startServer, Client, loginAndChangePassword };
+// Windows without Developer Mode/admin rights refuses to create symlinks (EPERM).
+// Symlink-escape assertions are skipped there; CI (Linux) always runs them.
+let symlinkSupport;
+function canSymlink() {
+  if (symlinkSupport !== undefined) return symlinkSupport;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rehoster-symlink-probe-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'target'), '');
+    fs.symlinkSync(path.join(dir, 'target'), path.join(dir, 'link'));
+    symlinkSupport = true;
+  } catch {
+    symlinkSupport = false;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  return symlinkSupport;
+}
+
+module.exports = { setupEnv, startServer, Client, loginAndChangePassword, canSymlink };
