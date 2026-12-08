@@ -4,6 +4,7 @@ const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
 const session = require('express-session');
+const SqliteSessionStore = require('./config/sessionStore');
 const rateLimit = require('express-rate-limit');
 const config = require('./config/env');
 const authRoutes = require('./routes/authRoutes');
@@ -31,13 +32,19 @@ app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/media', express.static(path.join(__dirname, '..', 'media')));
-app.use(express.urlencoded({ extended: true }));
+// The deploy webhook reads its own raw body (to verify GitHub signatures), so
+// the global parsers skip it.
+const WEBHOOK_PATH = /^\/api\/webhooks\//;
+const globalFormParser = express.urlencoded({ extended: true });
+app.use((req, res, next) => (WEBHOOK_PATH.test(req.path) ? next() : globalFormParser(req, res, next)));
 
 // The file editor's save route parses its own (much larger) JSON body, so skip
-// the global parser (100 KB default limit) for it.
-const FILE_SAVE_PATH = /^\/admin\/apps\/\d+\/files\/save$/;
+// the global JSON parser (100 KB default limit) for it too.
+const OWN_JSON_PARSER_PATHS = [/^\/admin\/apps\/\d+\/files\/save$/, WEBHOOK_PATH];
 const globalJsonParser = express.json();
-app.use((req, res, next) => (FILE_SAVE_PATH.test(req.path) ? next() : globalJsonParser(req, res, next)));
+app.use((req, res, next) => (OWN_JSON_PARSER_PATHS.some((re) => re.test(req.path))
+  ? next()
+  : globalJsonParser(req, res, next)));
 
 app.get('/favicon.ico', (req, res) => {
   res.setHeader('Content-Type', 'image/svg+xml');
@@ -55,6 +62,7 @@ app.use((req, res, next) => {
 });
 
 app.use(session({
+  store: new SqliteSessionStore(require('./config/db')),
   secret: config.sessionSecret,
   resave: false,
   saveUninitialized: false,
